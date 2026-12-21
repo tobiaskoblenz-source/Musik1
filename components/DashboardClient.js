@@ -2,12 +2,14 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 
+import Compact from './Compact';
+
 const LOG_KEY = 'dj_wunsch_error_log';
 const TOKEN_KEY = 'dj_spotify_token';
 const VERIFIER_KEY = 'dj_spotify_code_verifier';
 const PLAYLIST_KEY = 'dj_spotify_public_playlist';
 const REDIRECT_KEY = 'dj_spotify_redirect_uri';
-const BUILD_VERSION = 'compact-half-laptop-2026-05-17-v28';
+const BUILD_VERSION = 'TANZ v35';
 
 const CLOSED_MESSAGE_PRESETS = [
   'Heute keine Musikwünsche mehr. Danke fürs Feiern!',
@@ -108,7 +110,7 @@ export default function DashboardClient({ initialRequests = [], initialEvent }) 
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('all');
   const [compactMode, setCompactMode] = useState(false);
-  const [compactMenuOpen, setCompactMenuOpen] = useState(false);
+  const [online, setOnline] = useState(null);
   const [hideDone, setHideDone] = useState(false);
   const [notice, setNotice] = useState('');
   const [eventName, setEventName] = useState(initialEvent?.name || 'TANZ');
@@ -149,6 +151,11 @@ export default function DashboardClient({ initialRequests = [], initialEvent }) 
       setPlayedBottomEnabled(localStorage.getItem('dj_played_bottom_enabled') !== 'false');
       setSpotifyInfoEnhanced(localStorage.getItem('dj_spotify_info_enhanced') !== 'false');
     } catch {}
+    const mode = new URLSearchParams(location.search).get('kompakt');
+    if (mode === 'neu' || mode === 'alle') {
+      setCompactMode(true);
+      if (mode === 'neu') setFilter('open');
+    }
     refreshSpotifyStatus(false);
   }, []);
 
@@ -180,6 +187,7 @@ export default function DashboardClient({ initialRequests = [], initialEvent }) 
         const data = await res.json();
         if (!res.ok) throw new Error(data?.error || 'Requests konnten nicht geladen werden');
         if (!stopped && data.requests) {
+          setOnline(true);
           const incomingIds = new Set(data.requests.map((r) => String(r.id)));
           const newRequests = data.requests.filter((r) => !knownRequestIdsRef.current.has(String(r.id)));
           knownRequestIdsRef.current = incomingIds;
@@ -190,6 +198,7 @@ export default function DashboardClient({ initialRequests = [], initialEvent }) 
           setRequests(data.requests);
         }
       } catch (error) {
+        if (!stopped) setOnline(false);
         addLog('Wünsche laden', error.message || 'Unbekannter Fehler', 'error');
       }
     }
@@ -255,7 +264,7 @@ export default function DashboardClient({ initialRequests = [], initialEvent }) 
         }
         return String(b.id || '').localeCompare(String(a.id || ''), undefined, { numeric: true });
       });
-  }, [requests, search, filter, playedBottomEnabled]);
+  }, [requests, search, filter, playedBottomEnabled, hideDone]);
 
   const selectedPlaylist = playlists.find((playlist) => playlist.id === selectedPlaylistId);
   const lastPlaylistLog = logs.find((log) => log.area.toLowerCase().includes('spotify playlist') && log.type !== 'error' && log.message.toLowerCase().includes('hinzugefügt'));
@@ -623,8 +632,8 @@ export default function DashboardClient({ initialRequests = [], initialEvent }) 
   }
 
 
-  async function loadSpotifyPlaylistItems(showFlash = true) {
-    if (!selectedPlaylistId) {
+  async function loadSpotifyPlaylistItems(showFlash = true, targetId = selectedPlaylistId) {
+    if (!targetId) {
       setPlaylistItems([]);
       setPlaylistTotal(null);
       if (showFlash) flash('Keine Spotify Playlist gewählt');
@@ -633,7 +642,7 @@ export default function DashboardClient({ initialRequests = [], initialEvent }) 
     try {
       setPlaylistItemsLoading(true);
       const data = await spotifyFetch(
-        `https://api.spotify.com/v1/playlists/${encodeURIComponent(selectedPlaylistId)}/tracks?limit=20&fields=total,items(track(id,name,uri,artists(name),external_urls(spotify),is_local))`
+        `https://api.spotify.com/v1/playlists/${encodeURIComponent(targetId)}/tracks?limit=20&fields=total,items(track(id,name,uri,artists(name),external_urls(spotify),is_local))`
       );
       const items = (data.items || [])
         .map((entry) => entry?.track)
@@ -648,7 +657,7 @@ export default function DashboardClient({ initialRequests = [], initialEvent }) 
       setPlaylistItems(items);
       setPlaylistTotal(typeof data.total === 'number' ? data.total : items.length);
       if (showFlash) flash('Spotify Playlist geladen');
-      addLog('Spotify Playlist', `Playlist-Inhalt geladen: ${selectedPlaylist?.name || selectedPlaylistId}`, 'info', `${items.length} angezeigt · Gesamt: ${typeof data.total === 'number' ? data.total : items.length}`);
+      addLog('Spotify Playlist', `Playlist-Inhalt geladen: ${playlists.find(p => p.id === targetId)?.name || targetId}`, 'info', `${items.length} angezeigt · Gesamt: ${typeof data.total === 'number' ? data.total : items.length}`);
     } catch (error) {
       const message = error.message || 'Playlist konnte nicht geladen werden';
       const isSpotifyReadForbidden = message.includes('403') || message.toLowerCase().includes('forbidden') || message.toLowerCase().includes('insufficient client scope');
@@ -660,11 +669,11 @@ export default function DashboardClient({ initialRequests = [], initialEvent }) 
           'Spotify Playlist',
           'Spotify Playlist kann nicht direkt ausgelesen werden – App-Liste wird angezeigt',
           'info',
-          `Spotify meldet 403 beim Lesen. Hinzufügen funktioniert trotzdem. Playlist-ID: ${selectedPlaylistId} | Lokale Einträge: ${localItems.length}`
+          `Spotify meldet 403 beim Lesen. Hinzufügen funktioniert trotzdem. Playlist-ID: ${targetId} | Lokale Einträge: ${localItems.length}`
         );
         if (showFlash) flash('App-Liste wird angezeigt');
       } else {
-        addLog('Spotify Playlist', message, 'error', `Playlist-ID: ${selectedPlaylistId}`);
+        addLog('Spotify Playlist', message, 'error', `Playlist-ID: ${targetId}`);
         if (showFlash) flash('Playlist laden fehlgeschlagen');
       }
     } finally {
@@ -724,7 +733,7 @@ export default function DashboardClient({ initialRequests = [], initialEvent }) 
       addLog('Spotify Playlist', `Playlist gewählt: ${playlist.name}`, 'info');
       setPlaylistItems([]);
       setPlaylistTotal(null);
-      setTimeout(() => loadSpotifyPlaylistItems(false), 0);
+      if (activePage !== 'dashboard') setTimeout(() => loadSpotifyPlaylistItems(false, id), 0);
     }
   }
 
@@ -959,10 +968,17 @@ export default function DashboardClient({ initialRequests = [], initialEvent }) 
 
   const debug = spotifyDebugText();
   const isCompactDashboard = activePage === 'dashboard' && compactMode;
+  if (isCompactDashboard) return <Compact {...{
+    eventName, online, notice, flash, stats, filtered, filter, setFilter, search, setSearch,
+    setActivePage, setCompactMode, playlists, selectedPlaylistId, onPlaylistSelect,
+    spotifyConnected, spotifyBusy, autoPlaylist, setAutoPlaylist, soundEnabled, toggleSound,
+    guestPageStatus, toggleGuestPage, onStatusChange, addToSpotifyPlaylist, openInSpotify,
+    onDelete, openSelectedPlaylist, hideDone, setHideDone, loadSpotifyPlaylistItems
+  }} />;
   const mainClassName = [
     'page-shell',
     djMode ? 'dj-fullscreen' : '',
-    isCompactDashboard ? 'compact-half-mode' : ''
+    ''
   ].filter(Boolean).join(' ');
 
   return (
@@ -1235,64 +1251,6 @@ export default function DashboardClient({ initialRequests = [], initialEvent }) 
         </div>
       ) : null}
       {activePage === 'dashboard' ? (
-        compactMode ? (
-          <>
-            <div className="compact-live-bar panel panel-pad">
-              <div className="compact-live-title">
-                <strong>DJ Kompakt</strong>
-                <span>{filtered.length} Wünsche · Gäste {guestPageStatus} · Spotify {spotifyConnected ? 'OK' : 'aus'} · Laptop-Hälfte optimiert</span>
-              </div>
-              <button className={compactMenuOpen ? 'btn btn-primary' : 'btn btn-secondary'} onClick={() => setCompactMenuOpen((v) => !v)}>
-                {compactMenuOpen ? 'Menü schließen' : 'Menü öffnen'}
-              </button>
-            </div>
-
-            {compactMenuOpen ? (
-              <div className="panel panel-pad compact-settings-menu">
-                <div className="section-head">
-                  <h2 className="section-title">Kompakt-Menü</h2>
-                  <span className="badge badge-soft">Alles Wichtige</span>
-                </div>
-
-                <div className="compact-menu-grid">
-                  <button className="quick-menu-btn" onClick={() => setActivePage('spotify')}><span>Spotify-Seite</span><b>Öffnen</b></button>
-                  <button className="quick-menu-btn" onClick={() => setActivePage('settings')}><span>Einstellungen</span><b>Öffnen</b></button>
-                  <button className="quick-menu-btn" onClick={() => setActivePage('errors')}><span>Fehler-Log</span><b>{logStats.error}</b></button>
-                  <button className={guestPageStatus === 'EIN' ? 'quick-menu-btn active' : 'quick-menu-btn'} onClick={toggleGuestPage}><span>Gäste-Seite</span><b>{guestPageStatus}</b></button>
-                  <button className={autoPlaylist ? 'quick-menu-btn active' : 'quick-menu-btn'} onClick={() => setAutoPlaylist((v) => !v)}><span>Auto-Playlist</span><b>{autoPlaylist ? 'EIN' : 'AUS'}</b></button>
-                  <button className={soundEnabled ? 'quick-menu-btn active' : 'quick-menu-btn'} onClick={toggleSound}><span>Signalton</span><b>{soundEnabled ? 'EIN' : 'AUS'}</b></button>
-                  <button className="quick-menu-btn active" onClick={() => setCompactMode(false)}><span>Kompaktmodus</span><b>AUS</b></button>
-                </div>
-
-                <div className="compact-menu-section">
-                  <label className="label">Suche</label>
-                  <input className="input search-input" placeholder="Song, Artist oder Gast suchen..." value={search} onChange={(e) => setSearch(e.target.value)} />
-                </div>
-
-                <div className="filter-row filter-pills compact-filter-pills">
-                  {filterButtons.map(([key, label, count]) => (
-                    <button key={key} className={filter === key ? 'btn btn-primary' : 'btn btn-secondary'} onClick={() => setFilter(key)}>
-                      {label} <span className="btn-count">{count}</span>
-                    </button>
-                  ))}
-                </div>
-
-                <div className="compact-menu-section compact-playlist-mini">
-                  <div className="info-row"><span>Playlist</span><span>{selectedPlaylist?.name || 'keine gewählt'}</span></div>
-                  <div className="filter-row" style={{ marginTop: 10 }}>
-                    <button className="btn btn-secondary" disabled={!spotifyConnected || !selectedPlaylistId || playlistItemsLoading} onClick={() => loadSpotifyPlaylistItems(true)}>{playlistItemsLoading ? 'Lädt...' : 'Playlist laden'}</button>
-                    <button className="btn btn-secondary" disabled={!selectedPlaylistId} onClick={openSelectedPlaylist}>Spotify öffnen</button>
-                  </div>
-                </div>
-              </div>
-            ) : null}
-
-            <div className="request-list compact-only-list">
-              {filtered.map((item) => renderRequestCard(item))}
-              {filtered.length === 0 ? <div className="empty-column">Keine Wünsche in diesem Filter.</div> : null}
-            </div>
-          </>
-        ) : (
           <>
           <div className="dashboard-hero panel panel-pad">
             <div>
@@ -1397,7 +1355,6 @@ export default function DashboardClient({ initialRequests = [], initialEvent }) 
             </div>
           </div>
         </>
-        )
       ) : null}
     </main>
   );
