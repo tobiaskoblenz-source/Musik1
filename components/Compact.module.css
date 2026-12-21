@@ -41,9 +41,16 @@
 .state b{font-size:.87em;border-radius:.38em;padding:.25em .62em;background:#66567e}
 .state [data-status=accepted]{color:#102219;background:var(--mint)}
 .state [data-status=rejected]{background:#793d49}
-.state [data-status=open],.root nav b.alert{background:#ffca53;color:#231600;box-shadow:0 0 .6em #ffbb364d}
-@keyframes gleam{0%,100%{background:#ffb632;box-shadow:0 0 .2em #ffad2e55}50%{background:#ffeb86;box-shadow:0 0 .5em #ffbb40,0 0 1.15em #ffac2688}}
-.root[data-pulse=on] .state [data-status=open],.root[data-pulse=on] nav b.alert{animation:gleam 1.45s ease-in-out infinite}
+.state [data-status=open],.root nav b.alert{
+  background:#ffdf36;color:#171000;font-weight:800;
+  box-shadow:0 0 0 1px #fff48a,0 0 .65em #ffbf0066;
+}
+.state [data-status=open]{font-size:1em;padding:.26em .78em}
+@keyframes gleam{
+  0%,18%,100%{background:#ffad00;box-shadow:0 0 0 1px #ffcd36,0 0 .28em #ff880066}
+  42%,66%{background:#fffeda;box-shadow:0 0 0 2px #fff,0 0 .45em .2em #ffeb00,0 0 1.15em .35em #ffae00b8}
+}
+.root[data-pulse=on] .state [data-status=open],.root[data-pulse=on] nav b.alert{animation:gleam .85s ease-in-out infinite}
 @media(prefers-reduced-motion:reduce){.root[data-pulse=on] .state [data-status=open],.root[data-pulse=on] nav b.alert{animation:none}}
 .actions{gap:.65em;justify-content:flex-end;min-width:20.9em}
 .root .actions button{padding:.35em .72em}
