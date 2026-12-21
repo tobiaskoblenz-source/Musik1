@@ -68,3 +68,57 @@
 @media(max-height:700px){.root{font-size:clamp(14px,1.25vw,19px)}.heading h1{font-size:1.9em}.heading{padding-block:8px}.root nav{padding-bottom:8px}.track img,.art{width:60px}}
 @media(max-width:960px){.root article{grid-template-columns:minmax(0,1fr) 20% 12% 18%}.actions{grid-column:1/-1;min-width:0;margin-top:5px}.root header,.root footer,.root nav{gap:4px}.root header button,.root footer button,.root nav button{padding:.4em .5em}.heading h1{font-size:1.8em}}
 @media(max-width:660px){.root header strong{max-width:34vw}.root header time,.heading button:first-of-type{display:none}.root header{font-size:12px}.root header strong{font-size:1.18em}.root header svg{display:none}.heading h1{font-size:1.5em}.root select{max-width:44vw}.root nav{font-size:12px}.root article{grid-template-columns:minmax(0,1fr) auto auto;gap:6px}.track{grid-column:1/3}.state{grid-area:1/3}.guest{grid-area:2/1/3/3}.root article time{grid-area:2/3}.actions{justify-content:space-between;gap:2px}.root article .actions button{padding:.4em}.root footer{font-size:12px}.root .guest,.root article time,.state{border:0}.root nav button{gap:4px}.root header .live{display:none}}
+
+/* Nur für die Kompaktansicht. Die normalen Buttons behalten ihre Klicklogik. */
+.root .touchSwitch{border:1px solid #636976;min-height:44px;padding:.32em .65em;gap:.45em}
+.touchSwitch b{color:#c6cbd3;font-size:.81em}
+.root header .touchSwitch[aria-checked=true]{border-color:var(--mint);background:#133d32}
+.touchSwitch[aria-checked=true] b{color:var(--mint)}
+.root[data-touch=on]{font-size:clamp(18px,1.58vw,30px)}
+.root[data-touch=on] :is(button,input,select){min-height:50px;min-width:50px}
+.root[data-touch=on] :is(header,nav,footer){gap:clamp(8px,1vw,20px)}
+.root[data-touch=on] header strong{max-width:18vw}
+.root[data-touch=on] .heading{padding-block:10px}
+.root[data-touch=on] h1{font-size:1.9em}
+.root[data-touch=on] nav{padding-bottom:10px}
+.root[data-touch=on] aside{font-size:18px;gap:9px}
+.root[data-touch=on] article{padding-block:12px}
+.root[data-touch=on] .actions{gap:12px;min-width:0;flex-wrap:wrap}
+.root[data-touch=on] .actions button{min-height:54px;min-width:54px;padding-inline:.6em}
+.root[data-touch=on] .actions .reject{margin-left:10px}
+.root[data-touch=on] .actions button:last-child{border:1px solid #626975}
+.root[data-touch=on] button:active:not(:disabled){box-shadow:inset 0 0 0 3px #ffffff90}
+@media(min-width:1150px){
+  .root[data-touch=on] article{grid-template-columns:minmax(0,1fr) 15% 9% 13% auto}
+  .root[data-touch=on] :is(.guest,article time,.state){padding-left:1vw;gap:.35em}
+  .root[data-touch=on] article time{padding-right:0}
+  .root[data-touch=on] .actions{min-width:21em}
+}
+@media(min-width:661px) and (max-width:1149px){
+  .root[data-touch=on] article{grid-template-columns:minmax(0,1fr) 23% 14% 21%}
+  .root[data-touch=on] .actions{grid-column:1/-1;margin-top:8px}
+  .root[data-touch=on] header button{padding-inline:.5em}
+}
+@media(max-width:900px){
+  .root[data-touch=on] header{font-size:16px}
+  .root[data-touch=on] header time,.root[data-touch=on] .live{display:none}
+  .root[data-touch=on] header strong{max-width:26vw}
+  .root[data-touch=on] footer{font-size:15px}
+  .root[data-touch=on] .heading{flex-wrap:wrap}
+}
+@media(max-width:660px){
+  .root[data-touch=on] header,.root[data-touch=on] nav{font-size:15px}
+  .root[data-touch=on] header strong{max-width:30vw}
+  .root[data-touch=on] h1{font-size:1.25em}
+  .root[data-touch=on] .actions{display:grid;grid-template-columns:1fr auto;gap:10px}
+  .root[data-touch=on] .actions .reject{margin-left:6px}
+  .root[data-touch=on] .track strong{font-size:1.1em}
+  .root[data-touch=on] .list{min-height:45vh}
+  .root[data-touch=on]{overflow-y:auto}
+  .root[data-touch=on] aside{position:fixed;top:10vh}
+}
+@media(max-height:540px){
+  .root[data-touch=on]{overflow-y:auto}
+  .root[data-touch=on] .list{min-height:55vh}
+  .root[data-touch=on] aside{position:fixed;top:10vh}
+}

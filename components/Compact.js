@@ -28,6 +28,12 @@ export default function Compact(p){
   const [row,setRow]=useState(null);
   const [clock,setClock]=useState('');
   const [full,setFull]=useState(false);
+  const [touch,setTouch]=useState(false);
+  function toggleTouch(){
+    const next=!touch;
+    setTouch(next);
+    try { localStorage.setItem('tanz_compact_touch',next?'on':'off') } catch {}
+  }
   const [blink,setBlink]=useState(true);
   const list=useRef(null);
   useEffect(()=>{
@@ -35,6 +41,7 @@ export default function Compact(p){
     const sync=()=>setFull(Boolean(document.fullscreenElement));
     const esc=e=>{if(e.key==='Escape'){setPanel('');setRow(null)}};
     tick();sync();
+    try { setTouch(localStorage.getItem('tanz_compact_touch')==='on') } catch {}
     try{setBlink(localStorage.getItem('tanz_pulse')!=='off')}catch{}
     const timer=setInterval(tick,10000);
     document.addEventListener('fullscreenchange',sync);
@@ -54,13 +61,14 @@ export default function Compact(p){
   const toggle=key=>setPanel(panel===key?'':key);
   const exit=()=>p.setCompactMode(false);
   const options=[['all','Alle',p.stats.total],...Object.entries(names).map(([k,v])=>[k,v,p.stats[k]]),['spotify','Spotify',p.stats.spotify]];
-  return <main className={css.root} data-pulse={blink?'on':'off'}>
+  return <main className={css.root} data-touch={touch?"on":"off"} data-pulse={blink?'on':'off'}>
     <header>
       <strong title={p.eventName}><Icon id="wave"/><span>{p.eventName}</span></strong>
       <button className={css.primary} onClick={exit} title="Zum normalen Dashboard">Dashboard</button>
       <button onClick={()=>go('spotify')}><Icon id="music"/>Spotify</button>
       <button onClick={()=>toggle('screen')} aria-expanded={panel==='screen'}><Icon id="screen"/>Monitore</button>
-      <button aria-label="Kompakt-Menü" onClick={()=>toggle('menu')} aria-expanded={panel==='menu'}><Icon id="gear"/></button>
+      <button className={css.touchSwitch} onClick={toggleTouch} role="switch" aria-label="Touch-Modus" aria-checked={touch}>Touch <b>{touch?'EIN':'AUS'}</b></button>
+      <button aria-label="Kompakt-Menü"  onClick={()=>toggle('menu')} aria-expanded={panel==='menu'}><Icon id="gear"/></button>
       <b className={css.live} data-ok={!!p.online}>{p.online===null?'…':p.online?'Live':'Offline'}</b>
       <time>{clock}</time>
     </header>
