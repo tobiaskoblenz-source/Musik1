@@ -5,6 +5,7 @@ import Install from './Install';
 import s from './remote.module.css';
 
 const icons={
+ trash:'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7',
  wave:'M2 10v4m5-9v14m5-17v20m5-16v12m5-8v4',
  pc:'M3 4h18v13H3z M1 20h22',
  search:'M10 3a7 7 0 1 0 .01 0M15 15l6 6',
@@ -33,6 +34,14 @@ function Slider({label,value,max,disabled,commit}){
 }
 function TrackRow({track,index,hit,busy,expanded,onReveal,play,remove}){
  const start=useRef(null),skip=useRef(false);
+ const [drag,setDrag]=useState(null);
+ function move(e){
+   if(!start.current||!e.isPrimary)return;
+   const dx=start.current.x-e.clientX,dy=start.current.y-e.clientY;
+   if(Math.abs(dx)>10||Math.abs(dy)>10)skip.current=true;
+   const distance=expanded?-dx:dx;
+   setDrag(distance>8&&distance>Math.abs(dy)*1.6?distance:null);
+ }
  function down(e){
    if(!e.isPrimary||e.button!==0)return;
    start.current={x:e.clientX,y:e.clientY};skip.current=false;
@@ -42,12 +51,16 @@ function TrackRow({track,index,hit,busy,expanded,onReveal,play,remove}){
    if(!start.current||!e.isPrimary)return;
    const dx=e.clientX-start.current.x,dy=e.clientY-start.current.y;
    start.current=null;
-   skip.current=Math.abs(dx)>10||Math.abs(dy)>10;
+   setDrag(null);
+   skip.current ||= Math.abs(dx)>10||Math.abs(dy)>10;
    if(Math.abs(dx)>=42&&Math.abs(dx)>Math.abs(dy)*1.6)onReveal(dx<0);
  }
- return <div className={s.slide}>
+ const active=drag===null?expanded:expanded?drag<42:drag>=42;
+ const progress=drag===null?Number(expanded):Math.min(1,drag/84);
+ return <div className={s.slide} data-swipe={active?'ready':drag!==null?'moving':undefined}
+   style={drag!==null?{'--pull':expanded?1-progress:progress}:undefined}>
    <button className={s.row} aria-current={hit} disabled={busy}
-     onPointerDown={down} onPointerUp={up} onPointerCancel={()=>{start.current=null;skip.current=true}}
+     onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={()=>{setDrag(null);start.current=null;skip.current=true}}
      onClick={e=>{
        if(skip.current&&e.detail){skip.current=false;return}
        if(expanded){onReveal(false);return}
@@ -55,7 +68,8 @@ function TrackRow({track,index,hit,busy,expanded,onReveal,play,remove}){
      }}>
      <Cover track={track}/>{hit&&<I id="bars"/>}<span><strong>{track.name}</strong><small>{artist(track)}</small></span><time>{time(track.duration_ms)}</time>
    </button>
-   {expanded?<button className={s.remove} disabled={busy} onClick={remove}>Entfernen</button>:
+   {drag!==null?<span aria-hidden="true" className={s.preview}><I id="trash"/></span>:
+    expanded?<button className={s.remove} disabled={busy} onClick={remove}><I id="trash"/>Entfernen</button>:
     <button className={s.more} disabled={busy} aria-label={'Optionen für '+track.name} onClick={()=>onReveal(true)}>⋯</button>}
  </div>
 }

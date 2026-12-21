@@ -69,3 +69,12 @@
 .root dialog strong{overflow-wrap:anywhere;white-space:normal}
 .root dialog small{display:block;color:#cad2da}
 @media(max-width:500px){.slide:has(.remove) time{display:none}}
+.slide{--action:clamp(124px,7.5em,210px)}
+.root .slide[data-swipe] .row{background:linear-gradient(90deg,transparent 5%,#721f313d 48%,#93203499);border-bottom-color:#b9364b}
+.root .slide[data-swipe=ready] .row{background:linear-gradient(90deg,transparent,#8e1d334d 42%,#b11a36bb);border-bottom-color:#ed4357}
+.slide .preview,.root .slide button.remove{border-radius:0 10px 10px 0;display:flex;align-items:center;justify-content:center;flex:none;color:white;background:#922238}
+.slide .preview{width:calc(44px + (var(--action) - 44px) * var(--pull));pointer-events:none}
+.root .slide button.remove{width:var(--action);padding:0;gap:.32em}
+.slide[data-swipe=ready] .preview,.root .slide button.remove{background:#ce1734}
+.root .slide button.remove:active{background:#99142b}
+@media(max-width:500px){.slide[data-swipe] time{display:none}}
