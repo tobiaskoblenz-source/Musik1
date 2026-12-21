@@ -1,11 +1,15 @@
 const client=process.env.NEXT_PUBLIC_SPOTIFY_CLIENT_ID;
 const callback='https://musik1-production.up.railway.app/api/spotify/callback';
-const permissions='user-read-playback-state user-modify-playback-state playlist-read-private playlist-read-collaborative';
+const permissions='user-read-playback-state user-modify-playback-state playlist-read-private playlist-read-collaborative playlist-modify-public playlist-modify-private';
 const key='tanz.a9.auth', pending='tanz.a9.pending';
 const encode=bytes=>btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replaceAll('=','');
 const random=()=>encode(crypto.getRandomValues(new Uint8Array(48)));
 let renewing, retryTime=0;
 export function logout(){sessionStorage.removeItem(key);sessionStorage.removeItem(pending)}
+export function mayEdit(){
+  const granted=(JSON.parse(sessionStorage.getItem(key)||'null')?.scope||'').split(' ');
+  return granted.includes('playlist-modify-public')&&granted.includes('playlist-modify-private');
+}
 export async function login(){
   if(!client) throw Error('Spotify ist noch nicht eingerichtet.');
   const state='a9-'+random(),verifier=random();
@@ -25,7 +29,7 @@ async function token(params){
   }
   const data=await res.json();
   if(!data.access_token)throw Error('Spotify hat keine Anmeldung bestätigt.');
-  const auth={access:data.access_token,refresh:data.refresh_token||params.refresh_token,
+  const auth={scope:data.scope||JSON.parse(sessionStorage.getItem(key)||'null')?.scope,access:data.access_token,refresh:data.refresh_token||params.refresh_token,
     expires:Date.now()+data.expires_in*1000};
   sessionStorage.setItem(key,JSON.stringify(auth));
   return auth;
@@ -66,6 +70,7 @@ export async function api(path,method='GET',body,retry=false){
   }
   if(!res.ok){
     const playlist=path.startsWith('playlists/');
+    if(method==='DELETE'&&res.status===403)throw Error('Keine Schreibrechte für diese Playlist. Prüfe dein Spotify-Konto.');
     if(playlist&&[403,404].includes(res.status))throw Error('Spotify gibt diese Liste nicht frei. Wähle eine eigene Playlist.');
     if(res.status===403)throw Error('Spotify verweigert den Zugriff. Premium, Konto und Freigabe prüfen.');
     if(res.status===404)throw Error('Starte auf dem Lenovo einen Song und wähle ihn oben als Gerät.');

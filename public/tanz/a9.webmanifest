@@ -1,0 +1,18 @@
+{
+  "id": "/a9",
+  "name": "TANZ Fernbedienung",
+  "short_name": "TANZ",
+  "description": "Steuere Spotify auf deinem Computer mit dem Tablet.",
+  "lang": "de",
+  "display": "standalone",
+  "orientation": "portrait",
+  "start_url": "/a9",
+  "scope": "/a9",
+  "theme_color": "#0b0d10",
+  "background_color": "#0b0d10",
+  "icons": [
+    {"src":"/tanz/wave-192.png","sizes":"192x192","type":"image/png","purpose":"any"},
+    {"src":"/tanz/wave-512.png","sizes":"512x512","type":"image/png","purpose":"any"},
+    {"src":"/tanz/wave-512.png","sizes":"512x512","type":"image/png","purpose":"maskable"}
+  ]
+}

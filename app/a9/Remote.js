@@ -1,6 +1,7 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
-import {api,pages,init,login,logout} from './spotify';
+import {api,pages,init,login,logout,mayEdit} from './spotify';
+import Install from './Install';
 import s from './remote.module.css';
 
 const icons={
@@ -30,7 +31,38 @@ function Slider({label,value,max,disabled,commit}){
  onPointerUp={e=>send(e.currentTarget.value)} onPointerCancel={()=>setDraft(null)}
  onKeyUp={e=>{if(draft!==null)send(e.currentTarget.value)}} onBlur={()=>setDraft(null)}/>
 }
+function TrackRow({track,index,hit,busy,expanded,onReveal,play,remove}){
+ const start=useRef(null),skip=useRef(false);
+ function down(e){
+   if(!e.isPrimary||e.button!==0)return;
+   start.current={x:e.clientX,y:e.clientY};skip.current=false;
+   e.currentTarget.setPointerCapture(e.pointerId);
+ }
+ function up(e){
+   if(!start.current||!e.isPrimary)return;
+   const dx=e.clientX-start.current.x,dy=e.clientY-start.current.y;
+   start.current=null;
+   skip.current=Math.abs(dx)>10||Math.abs(dy)>10;
+   if(Math.abs(dx)>=42&&Math.abs(dx)>Math.abs(dy)*1.6)onReveal(dx<0);
+ }
+ return <div className={s.slide}>
+   <button className={s.row} aria-current={hit} disabled={busy}
+     onPointerDown={down} onPointerUp={up} onPointerCancel={()=>{start.current=null;skip.current=true}}
+     onClick={e=>{
+       if(skip.current&&e.detail){skip.current=false;return}
+       if(expanded){onReveal(false);return}
+       if(!track.is_local&&track.is_playable!==false)play(index);
+     }}>
+     <Cover track={track}/>{hit&&<I id="bars"/>}<span><strong>{track.name}</strong><small>{artist(track)}</small></span><time>{time(track.duration_ms)}</time>
+   </button>
+   {expanded?<button className={s.remove} disabled={busy} onClick={remove}>Entfernen</button>:
+    <button className={s.more} disabled={busy} aria-label={'Optionen für '+track.name} onClick={()=>onReveal(true)}>⋯</button>}
+ </div>
+}
 export default function Remote(){
+ const [revealed,reveal]=useState(null), [candidate,confirmTrack]=useState(null);
+ const confirmBox=useRef(),removing=useRef(false);
+ useEffect(()=>{if(candidate)confirmBox.current?.showModal()},[candidate]);
  const [ready,setReady]=useState(null), [error,setError]=useState(''), [status,setStatus]=useState('');
  const [devices,setDevices]=useState([]),[device,setDevice]=useState(''),[player,setPlayer]=useState(null);
  const [lists,setLists]=useState([]),[id,setId]=useState(''),[items,setItems]=useState([]);
@@ -131,6 +163,31 @@ export default function Remote(){
    }catch(e){fail(e)}
    finally{running.current=false;setBusy(false);poll()}
  }
+ useEffect(()=>{reveal(null)},[id,query,items]);
+ function askRemove(track){
+   confirmTrack({track,listId:id,name:selected.name,count:items.filter(i=>i.track.uri===track.uri).length});
+ }
+ async function removeTrack(){
+   if(!candidate||removing.current||busy)return;
+   if(!mayEdit()){
+     try{await login()}catch(e){confirmBox.current.close();fail(e)}
+     return;
+   }
+   const {listId,track,count}=candidate;
+   const path='playlists/'+encodeURIComponent(listId)+'/items';
+   removing.current=true;setBusy(true);setError('');
+   try{
+     if(listId!==id)throw Error('Die Playlist hat gewechselt. Bitte wähle den Titel erneut.');
+     const fresh=await pages(path,()=>true);
+     if(fresh.filter(x=>(x?.item||x?.track)?.uri===track.uri).length!==count)
+       throw Error('Die Playlist hat sich geändert. Bitte nochmals auswählen.');
+     await api(path,'DELETE',{items:[{uri:track.uri}]});
+     setItems([]);setStatus('Playlist wird aktualisiert …');
+   }catch(e){fail(e)}
+   finally{
+     confirmBox.current?.close();removing.current=false;setBusy(false);reveal(null);setRevision(n=>n+1);
+   }
+ }
  const visible=items.filter(({track:t})=>(t.name+' '+artist(t)).toLowerCase().includes(query.trim().toLowerCase()));
  const target=devices.find(d=>d.id===device);
  function choose(){menu.current.showModal();refreshDevices()}
@@ -141,6 +198,7 @@ export default function Remote(){
    <p>Starte einen Titel auf deinem Laptop. Melde dich hier mit demselben Spotify-Premium-Konto an.</p>
    {error&&<p role="alert">{error}</p>}
    {ready===null?'Verbindung wird geprüft …':<button onClick={()=>login().catch(fail)}>Mit Spotify verbinden</button>}
+   <Install/>
    <small>Private Fernbedienung · Die Musik bleibt auf dem Laptop.</small>
  </div></main>;
  return <main className={s.root}>
@@ -165,10 +223,11 @@ export default function Remote(){
     {(status||!visible.length)&&<p>{status||(query?'Keine Treffer.':'Wähle eine Playlist.')}</p>}
     {visible.map(({track:t,index})=>{
       const hit=t.uri===current?.uri;
-      return <button key={index+'-'+t.uri} className={s.row} aria-current={hit} disabled={busy||t.is_local||t.is_playable===false}
-       onClick={()=>command('play',{}, {context_uri:'spotify:playlist:'+id,offset:{position:index},position_ms:0})}>
-       <Cover track={t}/>{hit&&<I id="bars"/>}<span><strong>{t.name}</strong><small>{artist(t)}</small></span><time>{time(t.duration_ms)}</time>
-      </button>
+      const key=id+'-'+index+'-'+t.uri;
+      return <TrackRow key={key} index={index} track={t} hit={hit} busy={busy||!!status}
+        expanded={revealed===key} onReveal={open=>reveal(open?key:null)}
+        play={position=>command('play',{}, {context_uri:'spotify:playlist:'+id,offset:{position},position_ms:0})}
+        remove={()=>askRemove(t)}/>
     })}
    </div>
    <footer>
@@ -180,11 +239,24 @@ export default function Remote(){
     </div>
     <div><I id="sound"/><Slider label="Lautstärke" max={100} value={volume?player.device.volume_percent:0} disabled={!volume||busy} commit={n=>command('volume',{volume_percent:n})}/><time>{volume?player.device.volume_percent+' %':'Am PC'}</time></div>
    </footer>
+   <dialog ref={confirmBox} onClose={()=>confirmTrack(null)} onCancel={e=>{if(removing.current)e.preventDefault()}} aria-label="Titel entfernen">
+     {candidate&&<>
+      <h2>{mayEdit()?'Aus Playlist entfernen?':'Spotify erneut verbinden'}</h2>
+      <strong>{candidate.track.name}</strong><small>{artist(candidate.track)}</small>
+      {mayEdit()?<>
+        <p>{candidate.count>1?'Der Titel steht '+candidate.count+' Mal in „'+candidate.name+'“. Spotify kann alle diese Einträge entfernen.':'Der Titel wird aus „'+candidate.name+'“ entfernt.'}</p>
+        <p>Deine Musikwünsche bleiben erhalten.</p>
+      </>:<p>Spotify benötigt deine Freigabe zum Ändern von Playlists. Wähle den Titel nach der Anmeldung erneut aus.</p>}
+      <button disabled={busy} onClick={()=>confirmBox.current.close()}>Abbrechen</button>
+      <button disabled={busy} className={s.remove} onClick={removeTrack}>{busy?'Bitte warten …':!mayEdit()?'Spotify verbinden':candidate.count>1?'Alle '+candidate.count+' Einträge entfernen':'Titel entfernen'}</button>
+     </>}
+   </dialog>
    <dialog ref={menu}><button aria-label="Schließen" onClick={()=>menu.current.close()}><I id="close"/></button>
      <h2>Wiedergabe auf dem PC</h2>
      <p>Öffne Spotify auf dem Lenovo mit demselben Konto. Tippe auf den Computer, um die Wiedergabe dorthin zu übertragen.</p>
      {devices.map(d=><button key={d.id} disabled={busy} onClick={()=>command('',{},null,d.id)}><I id="pc"/>{d.name}{d.is_active?' · Aktiv':''}</button>)}
      {!devices.length&&<p>Kein Computer gefunden.</p>}
+     <Install/>
      <button onClick={refreshDevices}>Geräte neu laden</button>
      {error&&<p>{error}</p>}<button onClick={disconnect}>Auf dem Tablet abmelden</button>
    </dialog>

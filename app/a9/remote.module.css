@@ -60,3 +60,12 @@
 .login small{font-size:.8em}
 @media(max-width:480px){.now strong{font-size:1.35em}.now .cover{max-height:23vw}.root label strong{font-size:1.2em}}
 @media(max-height:650px){.now{height:86px}.now strong{font-size:1.2em}.root{overflow:auto}.list{min-height:112px}.root footer{position:sticky;bottom:0}}
+.slide{display:flex;align-items:stretch}
+.slide .row{flex:1;min-width:0;touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.slide .row img{pointer-events:none}
+.slide .more{color:#adb5bf;border-bottom:1px solid var(--edge)}
+.root .slide .remove,.root dialog button.remove{background:#a82a3b;color:white;font-weight:700}
+.root .slide .remove{padding:0 .7em;border-radius:8px;font-size:.88em}
+.root dialog strong{overflow-wrap:anywhere;white-space:normal}
+.root dialog small{display:block;color:#cad2da}
+@media(max-width:500px){.slide:has(.remove) time{display:none}}
