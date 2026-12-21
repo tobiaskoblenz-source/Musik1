@@ -71,8 +71,15 @@ export async function api(path,method='GET',body,retry=false){
     if(res.status===404)throw Error('Starte auf dem Lenovo einen Song und wähle ihn oben als Gerät.');
     throw Error('Spotify meldet Fehler '+res.status+'. Bitte erneut versuchen.');
   }
-  const text=await res.text();
-  return text?JSON.parse(text):null;
+  // Player commands only need the HTTP status. Some devices return a plain-text acknowledgement.
+  if(method!=='GET'||res.status===204)return null;
+  const text=(await res.text()).trim();
+  if(!text)return null;
+  try{
+    const data=JSON.parse(text);
+    if(data && typeof data==='object')return data;
+  }catch{}
+  throw Error('Spotify hat keine lesbaren Daten geliefert. Bitte erneut versuchen.');
 }
 export async function pages(path,valid){
   const all=[];
