@@ -1,0 +1,62 @@
+.root{--green:#63ffca;--edge:#34363c;--row:clamp(54px,6.65dvh,100px);color-scheme:dark;display:flex;flex-direction:column;background:#0b0d10;color:#fff;height:100dvh;font:clamp(15px,1.98dvh,28px)/1.16 Arial,sans-serif;max-width:980px;margin:auto;padding:0 2.5%;overflow:hidden}
+.root button,.root label,.root header,.brand,.device,.now,.now b,.root nav,.root footer>div,.cover{display:flex;align-items:center;gap:.55em}
+.root button,.root input,.root select{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0;min-height:44px;min-width:44px;touch-action:manipulation}
+.root button{justify-content:center;text-align:left}
+.root button:disabled,.root input:disabled{opacity:.5;cursor:default}
+.root button:active:not(:disabled){background:#173329}
+.root :focus-visible,.root label:focus-within{outline:2px solid var(--green);outline-offset:-2px}
+.root svg{width:1.35em;height:1.35em;flex:none}
+.root header,.now,.root nav{border-bottom:1px solid var(--edge);flex:none}
+.root header{height:max(46px,5.6dvh);justify-content:space-between}
+.brand{font-weight:900;font-size:1.7em;gap:.4em;letter-spacing:-.03em}
+.brand svg,.device svg,.now b,.row[aria-current=true],.cover{color:var(--green)}
+.brand svg{height:1em}
+.device{max-width:58%}
+.device i{width:.48em;height:.48em;border-radius:50%;background:#ffb12b;flex:none}
+.device i[data-live=true]{background:#41fc76}
+.now{height:14.8dvh;gap:3%;padding:1.3dvh 0;background:linear-gradient(90deg,#161b1f,transparent)}
+.cover{height:100%;aspect-ratio:1;flex:none;justify-content:center;background:#202529;border-radius:.38em;overflow:hidden}
+.cover img{display:block;width:100%;height:100%;object-fit:contain}
+.now>div,.row>span,.root label,.root nav input{min-width:0}
+.now b{font-size:.92em;letter-spacing:.03em;margin-bottom:.3em}
+.now strong{font-size:1.8em;letter-spacing:-.03em}
+.now a span,.row small,.root p,.login small{color:#c6c7cc}
+.root strong,.now a span,.row small,.device span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.now a span{font-size:1.15em}
+.root nav{height:max(46px,6.6dvh);gap:.3em}
+.root nav a svg{width:1.85em;height:1.85em;display:block}
+.root label,.root nav input{flex:1;position:relative;margin-left:.3em}
+.root label strong{font-size:1.52em;letter-spacing:-.03em}
+.root label select{position:absolute;inset:0;width:100%;height:100%;opacity:0}
+.root option{color:white;background:#181b20}
+.root .error{background:#402715;color:#ffe1a3;font-size:.86em;padding:.35em}
+.list{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#555 transparent}
+.root .row{width:100%;height:var(--row);padding:.4dvh .3em .4dvh 0;gap:2%;border-bottom:1px solid var(--edge);justify-content:start}
+.row .cover{height:96%}
+.row>span:nth-last-child(2){flex:1}
+.row strong{font-size:1.11em}
+.row small,.row time{font-size:.93em}
+.row time{color:white}
+.row[aria-current=true]{background:linear-gradient(90deg,#173b32,#112521);border-radius:.5em}
+.root footer{height:max(153px,19.5dvh);flex:none;margin:0 -2.7%;padding:0 2.7%;background:#0e1013;border-top:2px solid var(--green);display:grid;grid-template-rows:1fr 1.24fr 1fr}
+.root footer>div{justify-content:space-between;font-size:.92em;font-variant-numeric:tabular-nums}
+.root footer time{min-width:3.1em}
+.root footer time:last-child{text-align:right}
+.root footer input{flex:1;height:44px;appearance:none;margin:0;touch-action:pan-y;background:linear-gradient(to right,var(--green) var(--progress),#484a50 var(--progress)) center /100% .34em no-repeat}
+.root footer input::-webkit-slider-thumb{appearance:none;background:var(--green);width:1em;height:1em;border-radius:50%}
+.root footer input::-moz-range-thumb{background:var(--green);border:none;width:1em;height:1em}
+.root footer .controls{justify-content:center;gap:clamp(14px,5vw,45px)}
+.controls button{width:clamp(48px,5.1dvh,78px);aspect-ratio:1;border-radius:50%}
+.controls button:nth-child(2){background:var(--green);color:#001913}
+.controls svg{width:1.7em;height:1.7em}
+.root dialog,.login{width:min(92%,460px);background:#161b20;border:1px solid #35443f;padding:1.3em;border-radius:20px;color:#fff;font-size:18px}
+.root dialog::backdrop{background:#000b}
+.root dialog button,.login button{background:#25332f;border-radius:12px;padding:.65em;width:100%;margin:.5em 0}
+.root dialog button:first-child{width:auto;float:right;margin:0;padding:0}
+.login{margin:auto;box-shadow:0 20px 70px #0006}
+.login h1{font-size:1.65em;letter-spacing:-.04em}
+.login p,.root dialog p{line-height:1.45}
+.login button{background:var(--green);color:#06241b;font-weight:bold;margin:1.3em 0}
+.login small{font-size:.8em}
+@media(max-width:480px){.now strong{font-size:1.35em}.now .cover{max-height:23vw}.root label strong{font-size:1.2em}}
+@media(max-height:650px){.now{height:86px}.now strong{font-size:1.2em}.root{overflow:auto}.list{min-height:112px}.root footer{position:sticky;bottom:0}}

@@ -10,6 +10,13 @@ export async function GET(request) {
   const code = url.searchParams.get('code');
   const state = url.searchParams.get('state');
 
+  // The tablet uses its own PKCE verifier and checks the full state in the original tab.
+  if (state?.startsWith('a9-')) {
+    const remote = new URL('/a9', APP_URL);
+    remote.hash = new URLSearchParams({state, code: code || '', error: error || ''}).toString();
+    return NextResponse.redirect(remote, { headers: { 'Cache-Control':'no-store', 'Referrer-Policy':'no-referrer' } });
+  }
+
   if (error) {
     target.searchParams.set('error', error);
     return NextResponse.redirect(target);
