@@ -1,10 +1,11 @@
+import {spotifyRequest} from '../../lib/spotifyLimit';
 const client=process.env.NEXT_PUBLIC_SPOTIFY_CLIENT_ID;
 const callback='https://musik1-production.up.railway.app/api/spotify/callback';
 const permissions='user-read-playback-state user-modify-playback-state playlist-read-private playlist-read-collaborative playlist-modify-public playlist-modify-private';
 const key='tanz.a9.auth', pending='tanz.a9.pending';
 const encode=bytes=>btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replaceAll('=','');
 const random=()=>encode(crypto.getRandomValues(new Uint8Array(48)));
-let renewing, retryTime=0;
+let renewing;
 export function logout(){sessionStorage.removeItem(key);sessionStorage.removeItem(pending)}
 export function mayEdit(){
   const granted=(JSON.parse(sessionStorage.getItem(key)||'null')?.scope||'').split(' ');
@@ -55,19 +56,14 @@ async function access(force){
   renewing ||= token({grant_type:'refresh_token',refresh_token:auth.refresh}).finally(()=>{renewing=null});
   return (await renewing).access;
 }
-export async function api(path,method='GET',body,retry=false){
-  if(Date.now()<retryTime)throw Error('Spotify pausiert Anfragen. Bitte kurz warten.');
+export async function api(path,method='GET',body,retry=false,manual=method!=='GET'){
   const bearer=await access(retry);
-  const res=await fetch('https://api.spotify.com/v1/'+path,{
+  const res=await spotifyRequest('https://api.spotify.com/v1/'+path,{
     method,cache:'no-store',headers:{Authorization:'Bearer '+bearer,...(body?{'Content-Type':'application/json'}:{})},
     body:body?JSON.stringify(body):undefined,signal:AbortSignal.timeout(14000)
-  });
-  if(res.status===401&&!retry)return api(path,method,body,true);
+  },manual);
+  if(res.status===401&&!retry)return api(path,method,body,true,manual);
   if(res.status===401){logout();throw Error('Bitte Spotify neu verbinden.')}
-  if(res.status===429){
-    retryTime=Date.now()+1000*Math.max(5,Number(res.headers.get('Retry-After'))||30);
-    throw Error('Zu viele Anfragen. Spotify braucht eine kurze Pause.');
-  }
   if(!res.ok){
     const playlist=path.startsWith('playlists/');
     if(method==='DELETE'&&res.status===403)throw Error('Keine Schreibrechte für diese Playlist. Prüfe dein Spotify-Konto.');
@@ -86,10 +82,10 @@ export async function api(path,method='GET',body,retry=false){
   }catch{}
   throw Error('Spotify hat keine lesbaren Daten geliefert. Bitte erneut versuchen.');
 }
-export async function pages(path,valid){
+export async function pages(path,valid,manual=false){
   const all=[];
   while(valid()){
-    const data=await api(path+'?limit=50&offset='+all.length);
+    const data=await api(path+'?limit=50&offset='+all.length,'GET',undefined,false,manual);
     if(!data?.items?.length)break;
     all.push(...data.items);
     if(!data.next)break;

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 
+import {spotifyRequest} from '../lib/spotifyLimit';
 import Compact from './Compact';
 
 const LOG_KEY = 'dj_wunsch_error_log';
@@ -320,6 +321,7 @@ export default function DashboardClient({ initialRequests = [], initialEvent }) 
       details
     };
     setLogs((prev) => {
+      if(type==='error'&&prev[0]?.area===area&&prev[0]?.message===message)return prev;
       const next = [entry, ...prev].slice(0, 80);
       try { localStorage.setItem(LOG_KEY, JSON.stringify(next)); } catch {}
       return next;
@@ -546,21 +548,28 @@ export default function DashboardClient({ initialRequests = [], initialEvent }) 
     }
   }
 
-  async function spotifyFetch(url, options = {}) {
+  const pendingReads=useRef(new Map());
+  function spotifyFetch(url, options = {}, manual=true) {
+    if(options.method && options.method!=='GET')return requestSpotify(url,options,manual);
+    const reads=pendingReads.current;
+    if(!reads.has(url))reads.set(url,requestSpotify(url,options,manual).finally(()=>reads.delete(url)));
+    return reads.get(url);
+  }
+  async function requestSpotify(url, options, manual) {
     const token = getStoredToken();
     if (!isTokenValid(token)) {
       setSpotifyConnected(false);
       throw new Error('Kein gültiger Spotify Login vorhanden');
     }
 
-    const res = await fetch(url, {
+    const res = await spotifyRequest(url, {
       ...options,
       headers: {
         Authorization: `Bearer ${token.access_token}`,
         'Content-Type': 'application/json',
         ...(options.headers || {})
       }
-    });
+    },manual);
 
     if (!res.ok) {
       const text = await res.text();
@@ -583,27 +592,27 @@ export default function DashboardClient({ initialRequests = [], initialEvent }) 
         return;
       }
 
-      const me = await spotifyFetch('https://api.spotify.com/v1/me');
+      const me = await spotifyFetch('https://api.spotify.com/v1/me',{},showFlash);
       setSpotifyUser(me);
       setSpotifyConnected(true);
-      await loadSpotifyPlaylists(false, me);
+      if(!await loadSpotifyPlaylists(false, me, showFlash))return;
       if (showFlash) flash('Spotify Verbindung OK');
     } catch (error) {
-      setSpotifyConnected(false);
-      setSpotifyUser(null);
+      if(error.spotifyLimit)flash(error.message);
+      else {setSpotifyConnected(false);setSpotifyUser(null);}
       addLog('Spotify Verbindungstest', error.message || 'Verbindung fehlgeschlagen', 'error');
-      if (showFlash) flash('Spotify Verbindung fehlgeschlagen');
+      if (showFlash&&!error.spotifyLimit) flash('Spotify Verbindung fehlgeschlagen');
     }
   }
 
-  async function loadSpotifyPlaylists(showFlash = true, userOverride = null) {
+  async function loadSpotifyPlaylists(showFlash = true, userOverride = null, manual=showFlash) {
     try {
       const token = getStoredToken();
       const scopes = getTokenScopes(token);
       const user = userOverride || spotifyUser || await spotifyFetch('https://api.spotify.com/v1/me');
       if (!spotifyUser && user) setSpotifyUser(user);
 
-      const data = await spotifyFetch('https://api.spotify.com/v1/me/playlists?limit=50');
+      const data = await spotifyFetch('https://api.spotify.com/v1/me/playlists?limit=50',{},manual);
       const writablePublicLists = (data.items || []).filter((playlist) => {
         const isPublic = playlist.public === true;
         const isOwner = playlist.owner?.id && playlist.owner.id === user?.id;
@@ -625,9 +634,10 @@ export default function DashboardClient({ initialRequests = [], initialEvent }) 
       const details = `User: ${user?.id || '-'} | Token-Scopes: ${scopes.join(' ') || '-'} | Nur eigene öffentliche Playlists werden angezeigt.`;
       if (showFlash) flash(`${writablePublicLists.length} eigene öffentliche Playlists geladen`);
       addLog('Spotify Playlists', `${writablePublicLists.length} eigene öffentliche Playlists geladen`, 'info', details);
+      return true;
     } catch (error) {
       addLog('Spotify Playlists', error.message || 'Playlists konnten nicht geladen werden', 'error');
-      if (showFlash) flash('Playlists laden fehlgeschlagen');
+      if(error.spotifyLimit)flash(error.message); else if(showFlash)flash('Playlists laden fehlgeschlagen');
     }
   }
 
@@ -642,10 +652,10 @@ export default function DashboardClient({ initialRequests = [], initialEvent }) 
     try {
       setPlaylistItemsLoading(true);
       const data = await spotifyFetch(
-        `https://api.spotify.com/v1/playlists/${encodeURIComponent(targetId)}/tracks?limit=20&fields=total,items(track(id,name,uri,artists(name),external_urls(spotify),is_local))`
+        `https://api.spotify.com/v1/playlists/${encodeURIComponent(targetId)}/items?limit=20&fields=total,items(item(id,name,uri,artists(name),external_urls(spotify),is_local))`,{},showFlash
       );
       const items = (data.items || [])
-        .map((entry) => entry?.track)
+        .map((entry) => entry?.item||entry?.track)
         .filter((track) => track && !track.is_local)
         .map((track) => ({
           id: track.id,
@@ -674,7 +684,7 @@ export default function DashboardClient({ initialRequests = [], initialEvent }) 
         if (showFlash) flash('App-Liste wird angezeigt');
       } else {
         addLog('Spotify Playlist', message, 'error', `Playlist-ID: ${targetId}`);
-        if (showFlash) flash('Playlist laden fehlgeschlagen');
+        if(error.spotifyLimit)flash(message); else if(showFlash)flash('Playlist laden fehlgeschlagen');
       }
     } finally {
       setPlaylistItemsLoading(false);
@@ -841,16 +851,10 @@ export default function DashboardClient({ initialRequests = [], initialEvent }) 
       flash('Zur Spotify Playlist hinzugefügt und als angenommen markiert');
     } catch (error) {
       const playlist = playlists.find((p) => p.id === selectedPlaylistId);
-      let trackInfo = 'Track-URI: -';
-      try {
-        const debugTrack = await findSpotifyTrack(item);
-        trackInfo = `Track: ${debugTrack.name || '-'} | Track-URI: ${debugTrack.uri || '-'} | Track-ID: ${debugTrack.id || '-'}`;
-      } catch (trackError) {
-        trackInfo = `Track-Suche Fehler: ${trackError.message || trackError}`;
-      }
+      const trackInfo='Track-URI: '+(item.spotify_track_uri||'-');
       const details = `${buildQuery(item)} | ${trackInfo} | Playlist-ID: ${selectedPlaylistId || '-'} | Playlist: ${playlist?.name || '-'} | Owner: ${playlist?.owner?.id || '-'} | Public: ${playlist?.public} | Collaborative: ${playlist?.collaborative} | Token-Scopes: ${getTokenScopes().join(' ') || '-'}`;
       addLog('Spotify Playlist', error.message || 'Hinzufügen fehlgeschlagen', 'error', details);
-      flash('Playlist hinzufügen fehlgeschlagen');
+      flash(error.spotifyLimit?error.message:'Playlist hinzufügen fehlgeschlagen');
       setActivePage('errors');
     } finally {
       setSpotifyBusy(false);

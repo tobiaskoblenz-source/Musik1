@@ -77,7 +77,7 @@ function TrackRow({track,index,hit,busy,expanded,onReveal,play,count,remove}){
 }
 export default function Remote(){
  const [revealed,reveal]=useState(null);
- const removing=useRef(false);
+ const removing=useRef(false),manualLists=useRef(false),manualTracks=useRef(false);
  const [ready,setReady]=useState(null), [error,setError]=useState(''), [status,setStatus]=useState('');
  const [devices,setDevices]=useState([]),[device,setDevice]=useState(''),[player,setPlayer]=useState(null);
  const [lists,setLists]=useState([]),[id,setId]=useState(''),[items,setItems]=useState([]);
@@ -98,12 +98,12 @@ export default function Remote(){
    boot.current ||= init();
    boot.current.then(setReady).catch(e=>{setReady(false);setError(e.message)});
  },[]);
- async function poll(){
+ async function poll(manual=false){
    if(polling.current||running.current||document.hidden)return;
    polling.current=true;
    const version=active.current;
    try{
-     const now=await api('me/player');
+     const now=await api('me/player','GET',undefined,false,manual);
      if(version!==active.current)return;
      setPlayer(now?{...now,at:Date.now()}:null);setTick(Date.now());
      if(now?.device?.id&&now.device.type?.toLowerCase()==='computer'&&!now.device.is_restricted){
@@ -113,9 +113,9 @@ export default function Remote(){
    }catch(e){if(version===active.current){setPlayer(null);fail(e)}}
    finally{polling.current=false}
  }
- async function refreshDevices(){
+ async function refreshDevices(manual=false){
    try{
-    const found=(await api('me/player/devices'))?.devices?.filter(d=>d.id&&!d.is_restricted&&d.type?.toLowerCase()==='computer')||[];
+    const found=(await api('me/player/devices','GET',undefined,false,manual))?.devices?.filter(d=>d.id&&!d.is_restricted&&d.type?.toLowerCase()==='computer')||[];
     setDevices(found);
     setDevice(old=>old||found.find(d=>d.is_active)?.id||'');
    }catch(e){fail(e)}
@@ -123,19 +123,19 @@ export default function Remote(){
  useEffect(()=>{
    if(!ready)return;
    poll();refreshDevices();
-   const t=setInterval(poll,4000), clock=setInterval(()=>setTick(Date.now()),500);
-   const wake=()=>{if(!document.hidden){poll();refreshDevices();setRevision(n=>n+1)}};
+   const t=setInterval(poll,10000), clock=setInterval(()=>setTick(Date.now()),500);
+   const wake=()=>{if(!document.hidden)poll()};
    document.addEventListener('visibilitychange',wake);
    return ()=>{clearInterval(t);clearInterval(clock);document.removeEventListener('visibilitychange',wake)};
  },[ready]);
  useEffect(()=>{
    if(!ready)return;
    let here=true,fetching=false;
-   async function load(){
+   async function load(manual=false){
      if(fetching||document.hidden)return;
      fetching=true;
      try{
-       const all=(await pages('me/playlists',()=>here)).filter(p=>p?.id);
+       const all=(await pages('me/playlists',()=>here,manual)).filter(p=>p?.id);
        if(!here)return;
        setLists(all);
        const last=localStorage.getItem('tanz.a9.list');
@@ -143,7 +143,7 @@ export default function Remote(){
        if(!all.length)setStatus('Keine Playlists gefunden.');
      }catch(e){if(here)fail(e)}finally{fetching=false}
    }
-   load();const timer=setInterval(load,30000);
+   load(manualLists.current);manualLists.current=false;const timer=setInterval(load,180000);
    return ()=>{here=false;clearInterval(timer)};
  },[ready,revision]);
  useEffect(()=>{
@@ -151,15 +151,16 @@ export default function Remote(){
  },[id]);
  useEffect(()=>{
    if(!ready||!id)return;
+   const manual=manualTracks.current;manualTracks.current=false;
    let here=true;
    async function tracks(){
      setStatus('Playlist wird geladen …');
      try{
-       const rows=await pages('playlists/'+encodeURIComponent(id)+'/items',()=>here);
+       const rows=await pages('playlists/'+encodeURIComponent(id)+'/items',()=>here,manual);
        if(!here)return;
        const songs=rows.map((entry,index)=>({track:entry?.item||entry?.track,index})).filter(x=>x.track?.type==='track'&&x.track.uri);
        setItems(songs);setStatus(songs.length?'':'Diese Playlist enthält keine verfügbaren Titel.');
-     }catch(e){if(here){setItems([]);setStatus(e.message);if(!sessionStorage.getItem('tanz.a9.auth'))setReady(false)}}
+     }catch(e){if(here){if(e.spotifyLimit){setStatus('');fail(e);return}setItems([]);setStatus(e.message);if(!sessionStorage.getItem('tanz.a9.auth'))setReady(false)}}
    }
    tracks();return ()=>{here=false};
  },[ready,id,selected?.snapshot_id,revision]);
@@ -188,7 +189,7 @@ export default function Remote(){
    const path='playlists/'+encodeURIComponent(id)+'/items';
    removing.current=true;setBusy(true);setError('');
    try{
-     const fresh=await pages(path,()=>true);
+     const fresh=await pages(path,()=>true,true);
      if(fresh.filter(x=>(x?.item||x?.track)?.uri===track.uri).length!==count)
        throw Error('Die Playlist hat sich geändert. Bitte nochmals auswählen.');
      await api(path,'DELETE',{items:[{uri:track.uri}]});
@@ -202,8 +203,8 @@ export default function Remote(){
  for(const {track} of items)counts.set(track.uri,(counts.get(track.uri)||0)+1);
  const visible=items.filter(({track:t})=>(t.name+' '+artist(t)).toLowerCase().includes(query.trim().toLowerCase()));
  const target=devices.find(d=>d.id===device);
- function choose(){menu.current.showModal();refreshDevices()}
- function reload(){setError('');setRevision(n=>n+1);poll();refreshDevices()}
+ function choose(){menu.current.showModal();refreshDevices(true)}
+ function reload(){manualLists.current=true;manualTracks.current=true;setError('');setRevision(n=>n+1);poll(true);refreshDevices(true)}
  function disconnect(){logout();location.replace('/a9')}
  if(!ready)return <main className={s.root}><div className={s.login}>
    <div className={s.brand}><I id="wave"/>TANZ</div><h1>Spotify auf dem Lenovo steuern</h1>
@@ -225,7 +226,7 @@ export default function Remote(){
      <a aria-label="Playlist auf Spotify öffnen" href={selected?.external_urls?.spotify||'https://open.spotify.com/'} target="_blank" rel="noreferrer"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="12" fill="#1ed760"/><path d="M5 8Q12 6 19 10M6 12Q12 10 18 13.5M7 16Q12 14 16.5 17" stroke="black" strokeWidth="1.8" fill="none" strokeLinecap="round"/></svg></a>
      {search?<input autoFocus aria-label="Playlist durchsuchen" type="search" value={query} placeholder="Titel oder Interpret" onChange={e=>setQuery(e.target.value)}/>:
      <label><strong>{selected?.name||'Playlist wählen'}</strong><I id="down"/>
-      <select disabled={busy} aria-label="Playlist wählen" value={id} onChange={e=>{setId(e.target.value);localStorage.setItem('tanz.a9.list',e.target.value)}}>
+      <select disabled={busy} aria-label="Playlist wählen" value={id} onChange={e=>{manualTracks.current=true;setId(e.target.value);localStorage.setItem('tanz.a9.list',e.target.value)}}>
       {lists.map(l=><option key={l.id} value={l.id}>{l.name}</option>)}</select></label>}
      <button aria-label="Playlist aktualisieren" onClick={reload}><I id="sync"/></button>
      <button aria-label={search?'Suche schließen':'Suchen'} onClick={()=>{setSearch(!search);setQuery('')}}><I id={search?'close':'search'}/></button>
