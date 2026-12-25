@@ -1,3 +1,4 @@
+import {clearView} from '../../lib/playlistCache';
 import {spotifyRequest} from '../../lib/spotifyLimit';
 const client=process.env.NEXT_PUBLIC_SPOTIFY_CLIENT_ID;
 const callback='https://musik1-production.up.railway.app/api/spotify/callback';
@@ -6,7 +7,7 @@ const key='tanz.a9.auth', pending='tanz.a9.pending';
 const encode=bytes=>btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replaceAll('=','');
 const random=()=>encode(crypto.getRandomValues(new Uint8Array(48)));
 let renewing;
-export function logout(){sessionStorage.removeItem(key);sessionStorage.removeItem(pending)}
+export function logout(){clearView("a9");sessionStorage.removeItem(key);sessionStorage.removeItem(pending)}
 export function mayEdit(){
   const granted=(JSON.parse(sessionStorage.getItem(key)||'null')?.scope||'').split(' ');
   return granted.includes('playlist-modify-public')&&granted.includes('playlist-modify-private');
@@ -30,7 +31,8 @@ async function token(params){
   }
   const data=await res.json();
   if(!data.access_token)throw Error('Spotify hat keine Anmeldung bestätigt.');
-  const auth={scope:data.scope||JSON.parse(sessionStorage.getItem(key)||'null')?.scope,access:data.access_token,refresh:data.refresh_token||params.refresh_token,
+  if(params.grant_type==='authorization_code')clearView('a9');
+  const auth={session:params.grant_type==='authorization_code'?random():JSON.parse(sessionStorage.getItem(key)||'null')?.session,scope:data.scope||JSON.parse(sessionStorage.getItem(key)||'null')?.scope,access:data.access_token,refresh:data.refresh_token||params.refresh_token,
     expires:Date.now()+data.expires_in*1000};
   sessionStorage.setItem(key,JSON.stringify(auth));
   return auth;
@@ -46,7 +48,9 @@ export async function init(){
     if(q.get('error')||!q.get('code')) throw Error('Spotify-Anmeldung abgebrochen.');
     await token({grant_type:'authorization_code',code:q.get('code'),code_verifier:saved.verifier,redirect_uri:callback});
   }
-  return !!sessionStorage.getItem(key);
+  const current=JSON.parse(sessionStorage.getItem(key)||'null');
+  if(current&&!current.session)sessionStorage.setItem(key,JSON.stringify({...current,session:random()}));
+  return !!current;
 }
 async function access(force){
   const auth=JSON.parse(sessionStorage.getItem(key)||'null');

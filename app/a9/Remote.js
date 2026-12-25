@@ -1,6 +1,7 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
 import {api,pages,init,login,logout,mayEdit} from './spotify';
+import {cached,forget} from '../../lib/playlistCache';
 import Install from './Install';
 import s from './remote.module.css';
 
@@ -77,6 +78,9 @@ function TrackRow({track,index,hit,busy,expanded,onReveal,play,count,remove}){
 }
 export default function Remote(){
  const [revealed,reveal]=useState(null);
+ const [listHint,setListHint]=useState(''),[itemHint,setItemHint]=useState('');
+ const cacheHint=[listHint,itemHint].filter(Boolean).join(' · ');
+ function session(){return JSON.parse(sessionStorage.getItem('tanz.a9.auth')||'null')?.session}
  const removing=useRef(false),manualLists=useRef(false),manualTracks=useRef(false);
  const [ready,setReady]=useState(null), [error,setError]=useState(''), [status,setStatus]=useState('');
  const [devices,setDevices]=useState([]),[device,setDevice]=useState(''),[player,setPlayer]=useState(null);
@@ -135,7 +139,11 @@ export default function Remote(){
      if(fetching||document.hidden)return;
      fetching=true;
      try{
-       const all=(await pages('me/playlists',()=>here,manual)).filter(p=>p?.id);
+       const all=await cached('a9','lists',session(),'index',manual,async()=>{
+         const rows=await pages('me/playlists',()=>here,manual);
+         if(!here)throw Error('Ansicht gewechselt');
+         return rows.filter(p=>p?.id).map(({id,name,snapshot_id,external_urls})=>({id,name,snapshot_id,external_urls}));
+       },(hint,error)=>{if(here){setListHint(hint);if(error)fail(error)}});
        if(!here)return;
        setLists(all);
        const last=localStorage.getItem('tanz.a9.list');
@@ -147,7 +155,7 @@ export default function Remote(){
    return ()=>{here=false;clearInterval(timer)};
  },[ready,revision]);
  useEffect(()=>{
-   setItems([]);setQuery('');setSearch(false);if(scroll.current)scroll.current.scrollTop=0;
+   setItemHint('');setItems([]);setQuery('');setSearch(false);if(scroll.current)scroll.current.scrollTop=0;
  },[id]);
  useEffect(()=>{
    if(!ready||!id)return;
@@ -156,9 +164,17 @@ export default function Remote(){
    async function tracks(){
      setStatus('Playlist wird geladen …');
      try{
-       const rows=await pages('playlists/'+encodeURIComponent(id)+'/items',()=>here,manual);
+       const songs=await cached('a9','items',session(),id,manual,async()=>{
+         const rows=await pages('playlists/'+encodeURIComponent(id)+'/items',()=>here,manual);
+         if(!here)throw Error('Ansicht gewechselt');
+         return rows.map((entry,index)=>{
+           const t=entry?.item||entry?.track;
+           if(t?.type!=='track'||!t.uri)return null;
+           const {uri,name,duration_ms,is_local,is_playable}=t;
+           return {index,track:{uri,name,duration_ms,is_local,is_playable,artists:t.artists?.map(({name})=>({name})),album:{images:t.album?.images?.slice(0,2)}}};
+         }).filter(Boolean);
+       },(hint,error)=>{if(here){setItemHint(hint);if(error)fail(error)}},selected?.snapshot_id);
        if(!here)return;
-       const songs=rows.map((entry,index)=>({track:entry?.item||entry?.track,index})).filter(x=>x.track?.type==='track'&&x.track.uri);
        setItems(songs);setStatus(songs.length?'':'Diese Playlist enthält keine verfügbaren Titel.');
      }catch(e){if(here){if(e.spotifyLimit){setStatus('');fail(e);return}setItems([]);setStatus(e.message);if(!sessionStorage.getItem('tanz.a9.auth'))setReady(false)}}
    }
@@ -193,7 +209,7 @@ export default function Remote(){
      if(fresh.filter(x=>(x?.item||x?.track)?.uri===track.uri).length!==count)
        throw Error('Die Playlist hat sich geändert. Bitte nochmals auswählen.');
      await api(path,'DELETE',{items:[{uri:track.uri}]});
-     setItems([]);setStatus('Playlist wird aktualisiert …');
+     forget('a9','items');setItemHint('');setItems([]);setStatus('Playlist wird aktualisiert …');
    }catch(e){fail(e)}
    finally{
      removing.current=false;setBusy(false);reveal(null);setRevision(n=>n+1);
@@ -231,6 +247,7 @@ export default function Remote(){
      <button aria-label="Playlist aktualisieren" onClick={reload}><I id="sync"/></button>
      <button aria-label={search?'Suche schließen':'Suchen'} onClick={()=>{setSearch(!search);setQuery('')}}><I id={search?'close':'search'}/></button>
    </nav>
+   {cacheHint&&<small style={{color:'#ffd892',fontSize:'.76em',padding:'4px 0'}}>{cacheHint}</small>}
    {error&&<button className={s.error} role="alert" onClick={reload}>{error} · Erneut prüfen</button>}
    <div className={s.list} ref={scroll}>
     {(status||!visible.length)&&<p>{status||(query?'Keine Treffer.':'Wähle eine Playlist.')}</p>}
@@ -240,7 +257,7 @@ export default function Remote(){
       const count=counts.get(t.uri);
       return <TrackRow count={count} key={key} index={index} track={t} hit={hit} busy={busy||!!status}
         expanded={revealed===key} onReveal={open=>reveal(open?key:null)}
-        play={position=>command('play',{}, {context_uri:'spotify:playlist:'+id,offset:{position},position_ms:0})}
+        play={position=>command('play',{}, {context_uri:'spotify:playlist:'+id,offset:itemHint?{uri:t.uri}:{position},position_ms:0})}
         remove={()=>removeTrack(t,count)}/>
     })}
    </div>

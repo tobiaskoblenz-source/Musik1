@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import {spotifyRequest} from '../lib/spotifyLimit';
+import {cached,clearView,forget} from '../lib/playlistCache';
 import Compact from './Compact';
 
 const LOG_KEY = 'dj_wunsch_error_log';
@@ -10,7 +11,7 @@ const TOKEN_KEY = 'dj_spotify_token';
 const VERIFIER_KEY = 'dj_spotify_code_verifier';
 const PLAYLIST_KEY = 'dj_spotify_public_playlist';
 const REDIRECT_KEY = 'dj_spotify_redirect_uri';
-const BUILD_VERSION = 'TANZ v37';
+const BUILD_VERSION = 'TANZ v46';
 
 const CLOSED_MESSAGE_PRESETS = [
   'Heute keine Musikwünsche mehr. Danke fürs Feiern!',
@@ -127,6 +128,13 @@ export default function DashboardClient({ initialRequests = [], initialEvent }) 
   const [playlists, setPlaylists] = useState([]);
   const [selectedPlaylistId, setSelectedPlaylistId] = useState('');
   const [spotifyBusy, setSpotifyBusy] = useState(false);
+  const [listHint,setListHint]=useState('');
+  const [itemHint,setItemHint]=useState('');
+  const cacheHint=[listHint,itemHint].filter(Boolean).join(' · ');
+  function reportCache(setter,hint,error){
+    setter(hint);
+    if(error){flash(error.message);addLog('Spotify Playlist',error.message,'error')}
+  }
   const [playlistItems, setPlaylistItems] = useState([]);
   const [playlistTotal, setPlaylistTotal] = useState(null);
   const [playlistViewOpen, setPlaylistViewOpen] = useState(false);
@@ -143,8 +151,7 @@ export default function DashboardClient({ initialRequests = [], initialEvent }) 
   useEffect(() => {
     try {
       setLogs(JSON.parse(localStorage.getItem(LOG_KEY) || '[]'));
-      const savedPlaylist = JSON.parse(localStorage.getItem(PLAYLIST_KEY) || 'null');
-      if (savedPlaylist?.id) setSelectedPlaylistId(savedPlaylist.id);
+
       setAutoPlaylist(localStorage.getItem('dj_auto_playlist') === 'true');
       const savedSound = localStorage.getItem('dj_new_request_sound') === 'true';
       setSoundEnabled(savedSound);
@@ -301,10 +308,10 @@ export default function DashboardClient({ initialRequests = [], initialEvent }) 
 
 
   useEffect(() => {
-    if (activePage === 'dashboard' && selectedPlaylistId && spotifyConnected) {
+    if (activePage === 'dashboard' && selectedPlaylistId && spotifyConnected && spotifyUser?.id) {
       loadSpotifyPlaylistItems(false);
     }
-  }, [selectedPlaylistId, spotifyConnected, activePage]);
+  }, [selectedPlaylistId, spotifyConnected, activePage, spotifyUser?.id]);
 
   function persistLogs(nextLogs) {
     setLogs(nextLogs);
@@ -536,6 +543,7 @@ export default function DashboardClient({ initialRequests = [], initialEvent }) 
 
   function spotifyLogout() {
     try {
+      clearView('dj');setListHint('');setItemHint('');setPlaylistItems([]);setPlaylistTotal(null);setSelectedPlaylistId('');
       localStorage.removeItem(TOKEN_KEY);
       localStorage.removeItem(VERIFIER_KEY);
       setSpotifyConnected(false);
@@ -615,7 +623,9 @@ export default function DashboardClient({ initialRequests = [], initialEvent }) 
       const user = userOverride || spotifyUser || await spotifyFetch('https://api.spotify.com/v1/me');
       if (!spotifyUser && user) setSpotifyUser(user);
 
-      const data = await spotifyFetch('https://api.spotify.com/v1/me/playlists?limit=50',{},manual);
+      const data = await cached('dj','lists',user?.id,'index',manual,
+        ()=>spotifyFetch('https://api.spotify.com/v1/me/playlists?limit=50',{},manual),
+        (hint,error)=>reportCache(setListHint,hint,error));
       const writablePublicLists = (data.items || []).filter((playlist) => {
         const isPublic = playlist.public === true;
         const isOwner = playlist.owner?.id && playlist.owner.id === user?.id;
@@ -654,9 +664,9 @@ export default function DashboardClient({ initialRequests = [], initialEvent }) 
     }
     try {
       setPlaylistItemsLoading(true);
-      const data = await spotifyFetch(
+      const data = await cached('dj','items',spotifyUser?.id,targetId,showFlash,()=>spotifyFetch(
         `https://api.spotify.com/v1/playlists/${encodeURIComponent(targetId)}/items?limit=20&fields=total,items(item(id,name,uri,artists(name),external_urls(spotify),is_local))`,{},showFlash
-      );
+      ),(hint,error)=>reportCache(setItemHint,hint,error),playlists.find(p=>p.id===targetId)?.snapshot_id);
       const items = (data.items || [])
         .map((entry) => entry?.item||entry?.track)
         .filter((track) => track && !track.is_local)
@@ -720,6 +730,7 @@ export default function DashboardClient({ initialRequests = [], initialEvent }) 
         })
       });
 
+      clearView('dj');setListHint('');setItemHint('');setPlaylistItems([]);setPlaylistTotal(null);
       setPlaylists((prev) => [playlist, ...prev.filter((p) => p.id !== playlist.id)]);
       setSelectedPlaylistId(playlist.id);
       localStorage.setItem(PLAYLIST_KEY, JSON.stringify({ id: playlist.id, name: playlist.name }));
@@ -735,7 +746,7 @@ export default function DashboardClient({ initialRequests = [], initialEvent }) 
   }
 
   function onPlaylistSelect(id) {
-    setSelectedPlaylistId(id);
+    setItemHint('');setSelectedPlaylistId(id);
     const playlist = playlists.find((p) => p.id === id);
     if (playlist) {
       localStorage.setItem(PLAYLIST_KEY, JSON.stringify({ id: playlist.id, name: playlist.name }));
@@ -830,6 +841,7 @@ export default function DashboardClient({ initialRequests = [], initialEvent }) 
 
       const track = await findSpotifyTrack(item);
       const result = await addTrackUriToPlaylist(selectedPlaylistId, track.uri);
+      forget('dj','items');setItemHint('');
       const playlistName = effectivePlaylist?.name || playlist?.name || 'ausgewählte Playlist';
       addLog(
         'Spotify Playlist',
@@ -972,7 +984,7 @@ export default function DashboardClient({ initialRequests = [], initialEvent }) 
   const debug = spotifyDebugText();
   const isCompactDashboard = activePage === 'dashboard' && compactMode;
   if (isCompactDashboard) return <Compact {...{
-    eventName, online, notice, flash, stats, filtered, filter, setFilter, search, setSearch,
+    eventName, online, notice:notice||cacheHint, flash, stats, filtered, filter, setFilter, search, setSearch,
     setActivePage, setCompactMode, playlists, selectedPlaylistId, onPlaylistSelect,
     spotifyConnected, spotifyBusy, autoPlaylist, setAutoPlaylist, soundEnabled, toggleSound,
     guestPageStatus, toggleGuestPage, onStatusChange, addToSpotifyPlaylist, openInSpotify,
@@ -1004,6 +1016,7 @@ export default function DashboardClient({ initialRequests = [], initialEvent }) 
         </div>
       </div> : null}
 
+      {cacheHint&&<div className="notice">{cacheHint}</div>}
       {notice ? <div className="notice">{notice}</div> : null}
 
       {activePage === 'spotify' ? (
