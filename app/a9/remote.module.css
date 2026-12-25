@@ -78,3 +78,7 @@
 .slide[data-swipe=ready] .preview,.root .slide button.remove{background:#ce1734}
 .root .slide button.remove:active{background:#99142b}
 @media(max-width:500px){.slide[data-swipe] time{display:none}}
+.slide[data-direction=right] .preview{order:-1;border-radius:10px 0 0 10px}
+.root .slide[data-direction=right] .row{background:linear-gradient(270deg,transparent 5%,#721f313d 48%,#93203499)}
+.root .slide[data-direction=right][data-swipe=ready] .row{background:linear-gradient(270deg,transparent,#8e1d334d 42%,#b11a36bb)}
+.slide .preview b{font-size:.9em;margin-left:.3em}

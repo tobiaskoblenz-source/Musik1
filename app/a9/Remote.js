@@ -32,15 +32,16 @@ function Slider({label,value,max,disabled,commit}){
  onPointerUp={e=>send(e.currentTarget.value)} onPointerCancel={()=>setDraft(null)}
  onKeyUp={e=>{if(draft!==null)send(e.currentTarget.value)}} onBlur={()=>setDraft(null)}/>
 }
-function TrackRow({track,index,hit,busy,expanded,onReveal,play,remove}){
+const swipeThreshold=88;
+function TrackRow({track,index,hit,busy,expanded,onReveal,play,count,remove}){
  const start=useRef(null),skip=useRef(false);
  const [drag,setDrag]=useState(null);
  function move(e){
    if(!start.current||!e.isPrimary)return;
    const dx=start.current.x-e.clientX,dy=start.current.y-e.clientY;
    if(Math.abs(dx)>10||Math.abs(dy)>10)skip.current=true;
-   const distance=expanded?-dx:dx;
-   setDrag(distance>8&&distance>Math.abs(dy)*1.6?distance:null);
+   const distance=Math.abs(dx);
+   setDrag(distance>8&&distance>Math.abs(dy)*1.6?-dx:null);
  }
  function down(e){
    if(!e.isPrimary||e.button!==0)return;
@@ -53,12 +54,13 @@ function TrackRow({track,index,hit,busy,expanded,onReveal,play,remove}){
    start.current=null;
    setDrag(null);
    skip.current ||= Math.abs(dx)>10||Math.abs(dy)>10;
-   if(Math.abs(dx)>=42&&Math.abs(dx)>Math.abs(dy)*1.6)onReveal(dx<0);
+   if(!busy&&Math.abs(dx)>=swipeThreshold&&Math.abs(dx)>Math.abs(dy)*1.6)remove();
  }
- const active=drag===null?expanded:expanded?drag<42:drag>=42;
- const progress=drag===null?Number(expanded):Math.min(1,drag/84);
+ const active=drag===null?expanded:Math.abs(drag)>=swipeThreshold;
+ const progress=Math.min(1,Math.abs(drag)/swipeThreshold);
  return <div className={s.slide} data-swipe={active?'ready':drag!==null?'moving':undefined}
-   style={drag!==null?{'--pull':expanded?1-progress:progress}:undefined}>
+   data-direction={drag>0?'right':drag<0?'left':undefined}
+   style={drag!==null?{'--pull':progress}:undefined}>
    <button className={s.row} aria-current={hit} disabled={busy}
      onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={()=>{setDrag(null);start.current=null;skip.current=true}}
      onClick={e=>{
@@ -68,15 +70,14 @@ function TrackRow({track,index,hit,busy,expanded,onReveal,play,remove}){
      }}>
      <Cover track={track}/>{hit&&<I id="bars"/>}<span><strong>{track.name}</strong><small>{artist(track)}</small></span><time>{time(track.duration_ms)}</time>
    </button>
-   {drag!==null?<span aria-hidden="true" className={s.preview}><I id="trash"/></span>:
-    expanded?<button className={s.remove} disabled={busy} onClick={remove}><I id="trash"/>Entfernen</button>:
+   {drag!==null?<span aria-hidden="true" className={s.preview}><I id="trash"/>{active&&count>1&&<b>×{count}</b>}</span>:
+    expanded?<button className={s.remove} disabled={busy} onClick={remove}><I id="trash"/>{!mayEdit()?'Verbinden':count>1?'Alle '+count+' entfernen':'Entfernen'}</button>:
     <button className={s.more} disabled={busy} aria-label={'Optionen für '+track.name} onClick={()=>onReveal(true)}>⋯</button>}
  </div>
 }
 export default function Remote(){
- const [revealed,reveal]=useState(null), [candidate,confirmTrack]=useState(null);
- const confirmBox=useRef(),removing=useRef(false);
- useEffect(()=>{if(candidate)confirmBox.current?.showModal()},[candidate]);
+ const [revealed,reveal]=useState(null);
+ const removing=useRef(false);
  const [ready,setReady]=useState(null), [error,setError]=useState(''), [status,setStatus]=useState('');
  const [devices,setDevices]=useState([]),[device,setDevice]=useState(''),[player,setPlayer]=useState(null);
  const [lists,setLists]=useState([]),[id,setId]=useState(''),[items,setItems]=useState([]);
@@ -178,20 +179,15 @@ export default function Remote(){
    finally{running.current=false;setBusy(false);poll()}
  }
  useEffect(()=>{reveal(null)},[id,query,items]);
- function askRemove(track){
-   confirmTrack({track,listId:id,name:selected.name,count:items.filter(i=>i.track.uri===track.uri).length});
- }
- async function removeTrack(){
-   if(!candidate||removing.current||busy)return;
+ async function removeTrack(track,count){
+   if(removing.current||busy||!count||!id)return;
    if(!mayEdit()){
-     try{await login()}catch(e){confirmBox.current.close();fail(e)}
+     try{await login()}catch(e){fail(e)}
      return;
    }
-   const {listId,track,count}=candidate;
-   const path='playlists/'+encodeURIComponent(listId)+'/items';
+   const path='playlists/'+encodeURIComponent(id)+'/items';
    removing.current=true;setBusy(true);setError('');
    try{
-     if(listId!==id)throw Error('Die Playlist hat gewechselt. Bitte wähle den Titel erneut.');
      const fresh=await pages(path,()=>true);
      if(fresh.filter(x=>(x?.item||x?.track)?.uri===track.uri).length!==count)
        throw Error('Die Playlist hat sich geändert. Bitte nochmals auswählen.');
@@ -199,9 +195,11 @@ export default function Remote(){
      setItems([]);setStatus('Playlist wird aktualisiert …');
    }catch(e){fail(e)}
    finally{
-     confirmBox.current?.close();removing.current=false;setBusy(false);reveal(null);setRevision(n=>n+1);
+     removing.current=false;setBusy(false);reveal(null);setRevision(n=>n+1);
    }
  }
+ const counts=new Map();
+ for(const {track} of items)counts.set(track.uri,(counts.get(track.uri)||0)+1);
  const visible=items.filter(({track:t})=>(t.name+' '+artist(t)).toLowerCase().includes(query.trim().toLowerCase()));
  const target=devices.find(d=>d.id===device);
  function choose(){menu.current.showModal();refreshDevices()}
@@ -227,7 +225,7 @@ export default function Remote(){
      <a aria-label="Playlist auf Spotify öffnen" href={selected?.external_urls?.spotify||'https://open.spotify.com/'} target="_blank" rel="noreferrer"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="12" fill="#1ed760"/><path d="M5 8Q12 6 19 10M6 12Q12 10 18 13.5M7 16Q12 14 16.5 17" stroke="black" strokeWidth="1.8" fill="none" strokeLinecap="round"/></svg></a>
      {search?<input autoFocus aria-label="Playlist durchsuchen" type="search" value={query} placeholder="Titel oder Interpret" onChange={e=>setQuery(e.target.value)}/>:
      <label><strong>{selected?.name||'Playlist wählen'}</strong><I id="down"/>
-      <select aria-label="Playlist wählen" value={id} onChange={e=>{setId(e.target.value);localStorage.setItem('tanz.a9.list',e.target.value)}}>
+      <select disabled={busy} aria-label="Playlist wählen" value={id} onChange={e=>{setId(e.target.value);localStorage.setItem('tanz.a9.list',e.target.value)}}>
       {lists.map(l=><option key={l.id} value={l.id}>{l.name}</option>)}</select></label>}
      <button aria-label="Playlist aktualisieren" onClick={reload}><I id="sync"/></button>
      <button aria-label={search?'Suche schließen':'Suchen'} onClick={()=>{setSearch(!search);setQuery('')}}><I id={search?'close':'search'}/></button>
@@ -238,10 +236,11 @@ export default function Remote(){
     {visible.map(({track:t,index})=>{
       const hit=t.uri===current?.uri;
       const key=id+'-'+index+'-'+t.uri;
-      return <TrackRow key={key} index={index} track={t} hit={hit} busy={busy||!!status}
+      const count=counts.get(t.uri);
+      return <TrackRow count={count} key={key} index={index} track={t} hit={hit} busy={busy||!!status}
         expanded={revealed===key} onReveal={open=>reveal(open?key:null)}
         play={position=>command('play',{}, {context_uri:'spotify:playlist:'+id,offset:{position},position_ms:0})}
-        remove={()=>askRemove(t)}/>
+        remove={()=>removeTrack(t,count)}/>
     })}
    </div>
    <footer>
@@ -253,18 +252,6 @@ export default function Remote(){
     </div>
     <div><I id="sound"/><Slider label="Lautstärke" max={100} value={volume?player.device.volume_percent:0} disabled={!volume||busy} commit={n=>command('volume',{volume_percent:n})}/><time>{volume?player.device.volume_percent+' %':'Am PC'}</time></div>
    </footer>
-   <dialog ref={confirmBox} onClose={()=>confirmTrack(null)} onCancel={e=>{if(removing.current)e.preventDefault()}} aria-label="Titel entfernen">
-     {candidate&&<>
-      <h2>{mayEdit()?'Aus Playlist entfernen?':'Spotify erneut verbinden'}</h2>
-      <strong>{candidate.track.name}</strong><small>{artist(candidate.track)}</small>
-      {mayEdit()?<>
-        <p>{candidate.count>1?'Der Titel steht '+candidate.count+' Mal in „'+candidate.name+'“. Spotify kann alle diese Einträge entfernen.':'Der Titel wird aus „'+candidate.name+'“ entfernt.'}</p>
-        <p>Deine Musikwünsche bleiben erhalten.</p>
-      </>:<p>Spotify benötigt deine Freigabe zum Ändern von Playlists. Wähle den Titel nach der Anmeldung erneut aus.</p>}
-      <button disabled={busy} onClick={()=>confirmBox.current.close()}>Abbrechen</button>
-      <button disabled={busy} className={s.remove} onClick={removeTrack}>{busy?'Bitte warten …':!mayEdit()?'Spotify verbinden':candidate.count>1?'Alle '+candidate.count+' Einträge entfernen':'Titel entfernen'}</button>
-     </>}
-   </dialog>
    <dialog ref={menu}><button aria-label="Schließen" onClick={()=>menu.current.close()}><I id="close"/></button>
      <h2>Wiedergabe auf dem PC</h2>
      <p>Öffne Spotify auf dem Lenovo mit demselben Konto. Tippe auf den Computer, um die Wiedergabe dorthin zu übertragen.</p>
