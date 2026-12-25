@@ -572,6 +572,9 @@ export default function DashboardClient({ initialRequests = [], initialEvent }) 
     },manual);
 
     if (!res.ok) {
+      if(res.status===403 && options.method==='POST' && url.endsWith('/me/playlists')){
+        throw new Error('Spotify verweigert das Erstellen der Playlist (403). Prüfe das angemeldete Konto und das Recht für öffentliche Playlists.');
+      }
       const text = await res.text();
       throw new Error(text || `Spotify Fehler ${res.status}`);
     }
@@ -704,15 +707,11 @@ export default function DashboardClient({ initialRequests = [], initialEvent }) 
       setSpotifyBusy(true);
       const token = getStoredToken();
       if (!isTokenValid(token)) throw new Error('Kein gültiger Spotify Login vorhanden');
-      const missingScopes = getMissingSpotifyScopes(token);
-      if (missingScopes.length) {
-        throw new Error(`Spotify Rechte fehlen: ${missingScopes.join(' ')}. Bitte Spotify Logout und Login neu machen. Aktuelle Token-Scopes: ${getTokenScopes(token).join(' ') || '-'}`);
+      if (!getTokenScopes(token).includes('playlist-modify-public')) {
+        throw new Error('Das Recht für öffentliche Playlists fehlt. Bitte Spotify im Dashboard neu verbinden.');
       }
-      const user = spotifyUser || await spotifyFetch('https://api.spotify.com/v1/me');
-      if (!user?.id) throw new Error('Spotify Nutzer-ID konnte nicht geladen werden');
-
       const name = `DJ Musikwünsche ${new Date().toLocaleDateString('de-DE')}`;
-      const playlist = await spotifyFetch(`https://api.spotify.com/v1/users/${encodeURIComponent(user.id)}/playlists`, {
+      const playlist = await spotifyFetch('https://api.spotify.com/v1/me/playlists', {
         method: 'POST',
         body: JSON.stringify({
           name,
@@ -724,11 +723,11 @@ export default function DashboardClient({ initialRequests = [], initialEvent }) 
       setPlaylists((prev) => [playlist, ...prev.filter((p) => p.id !== playlist.id)]);
       setSelectedPlaylistId(playlist.id);
       localStorage.setItem(PLAYLIST_KEY, JSON.stringify({ id: playlist.id, name: playlist.name }));
-      addLog('Spotify Playlist', `Öffentliche Playlist erstellt: ${playlist.name}`, 'info', `Owner: ${playlist.owner?.id || user.id}`);
+      addLog('Spotify Playlist', `Öffentliche Playlist erstellt: ${playlist.name}`, 'info', `Owner: ${playlist.owner?.id || spotifyUser?.id || '-'}`);
       flash('Öffentliche Playlist erstellt');
     } catch (error) {
       addLog('Spotify Playlist erstellen', error.message || 'Playlist konnte nicht erstellt werden', 'error');
-      flash('Playlist erstellen fehlgeschlagen');
+      flash(error.message || 'Playlist erstellen fehlgeschlagen');
       setActivePage('errors');
     } finally {
       setSpotifyBusy(false);
@@ -1089,6 +1088,8 @@ export default function DashboardClient({ initialRequests = [], initialEvent }) 
           <div className="section-head">
             <h2 className="section-title">Fehler-Log</h2>
             <div className="filter-row">
+              <button className="btn btn-secondary" disabled={!spotifyConnected || spotifyBusy} onClick={() => loadSpotifyPlaylists(true)}>Playlist-Auswahl prüfen</button>
+              <button className="btn btn-secondary" disabled={!spotifyConnected || !selectedPlaylistId || playlistItemsLoading || spotifyBusy} onClick={() => loadSpotifyPlaylistItems(true)}>Playlist-Inhalt prüfen</button>
               <button className="btn btn-secondary" onClick={exportLogsCsv}>Log exportieren</button>
               <button className="btn btn-secondary" onClick={clearLogs}>Log löschen</button>
             </div>
