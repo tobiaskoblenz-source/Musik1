@@ -73,17 +73,17 @@ export default function Compact(p){
       <time>{clock}</time>
     </header>
     <section className={css.heading}>
-      <h1>Musikwünsche</h1>
+      <h1>Musikwünsche <small className={css.narrow}>{p.stats.total}</small></h1>
       <button onClick={()=>go('spotify')}><Icon id="music"/>Spotify</button>
       {p.spotifyConnected&&p.playlists.length?
-        <select aria-label="Aktive Playlist" value={p.selectedPlaylistId} disabled={p.spotifyBusy} onChange={e=>p.onPlaylistSelect(e.target.value)}>
+        <div className={css.picker}><span className={css.narrow}><Icon id="music"/></span><select aria-label="Aktive Playlist" value={p.selectedPlaylistId} disabled={p.spotifyBusy} onChange={e=>p.onPlaylistSelect(e.target.value)}>
           <option value="" disabled>Playlist wählen</option>
           {p.playlists.map(pl=><option key={pl.id} value={pl.id}>{pl.name}</option>)}
-        </select>:<button className={css.line} onClick={()=>go('spotify')}>{p.spotifyConnected?'Playlists laden':'Verbinden'} ▾</button>}
+        </select></div>:<button className={css.line} onClick={()=>go('spotify')}>{p.spotifyConnected?'Playlists laden':'Verbinden'} ▾</button>}
     </section>
     <nav>{options.map(([k,label,n])=>(
       (k==='spotify'||k==='rejected')&&p.filter!==k?null:
-      <button key={k} aria-pressed={p.filter===k} onClick={()=>select(k)}>{label}<b className={k==='open'&&n?css.alert:''}>{n}</b></button>
+      <button key={k} data-filter={k} aria-pressed={p.filter===k} onClick={()=>select(k)}>{label}<b className={k==='open'&&n?css.alert:''}>{n}</b></button>
     ))}{p.search&&<button onClick={()=>p.setSearch('')}>Suche löschen ×</button>}
     {p.hideDone&&<button onClick={()=>p.setHideDone(false)}>Alle einblenden</button>}
     </nav>
@@ -96,6 +96,12 @@ export default function Compact(p){
         <small>Ziehe das zweite Fenster auf den gewünschten Monitor.</small>
       </>:<>
         <input type="search" placeholder="Titel, Interpret, Gast" aria-label="Suche" value={p.search} onChange={e=>p.setSearch(e.target.value)}/>
+        <div className={css.narrow}>
+          <button onClick={()=>go('spotify')}>Spotify</button>
+          <button onClick={()=>toggle('screen')}>Monitore</button>
+          <button role="switch" aria-label="Touch-Modus" aria-checked={touch} onClick={toggleTouch}>Touch {touch?'EIN':'AUS'}</button>
+          <button onClick={()=>select('played')}>Gespielt ({p.stats.played})</button>
+        </div>
         <button onClick={exit}>Kompakt ausschalten</button>
         <button onClick={()=>p.setAutoPlaylist(v=>!v)}>Auto-Playlist {p.autoPlaylist?'EIN':'AUS'}</button>
         <button onClick={p.toggleSound}>Signalton {p.soundEnabled?'EIN':'AUS'}</button>
@@ -113,7 +119,7 @@ export default function Compact(p){
       {p.filtered.map(item=>{
         const state=item.status;
         const change=status=>{setRow(null);p.onStatusChange(item.id,status)};
-        return <article key={item.id}>
+        return <article key={item.id} data-kind={state}>
           <div className={css.track}><Cover item={item}/><div>
             <strong title={item.song_title}>{item.song_title}</strong>
             <span title={item.artist}>{item.artist}</span>
@@ -127,13 +133,14 @@ export default function Compact(p){
               <button className={css.reject} title="Ablehnen" aria-label="Ablehnen" onClick={()=>change('rejected')}><Icon id="cross"/></button>
             </>:state==='rejected'?<button onClick={()=>change('open')}>Wieder öffnen</button>:
               <button disabled={state==='played'} onClick={()=>change('played')}>▶ Gespielt</button>}
-            <button disabled={p.spotifyBusy} onClick={()=>p.addToSpotifyPlaylist(item)}>+ Playlist</button>
+            <button className={css.add} disabled={p.spotifyBusy} onClick={()=>p.addToSpotifyPlaylist(item)}>+ Playlist</button>
             <button aria-label="Weitere Aktionen" aria-expanded={row===item.id} onClick={()=>setRow(row===item.id?null:item.id)}>⋯</button>
           </div>
           {row===item.id&&<div className={css.more}>
             {state!=='open'&&<button onClick={()=>change('open')}>Zurück auf Neu</button>}
             {state!=='played'&&<button onClick={()=>change('played')}>Gespielt</button>}
             {state==='accepted'&&<button onClick={()=>change('rejected')}>Ablehnen</button>}
+            <button className={css.narrow} disabled={p.spotifyBusy} onClick={()=>p.addToSpotifyPlaylist(item)}>+ Playlist</button>
             <button onClick={()=>p.openInSpotify(item)}>In Spotify öffnen</button>
             <button onClick={()=>{if(window.confirm('Wunsch wirklich entfernen?'))p.onDelete(item.id)}}>Entfernen</button>
           </div>}

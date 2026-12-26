@@ -122,3 +122,65 @@
   .root[data-touch=on] .list{min-height:55vh}
   .root[data-touch=on] aside{position:fixed;top:10vh}
 }
+
+.picker{display:contents}
+.root .narrow{display:none}
+@media(max-width:660px){
+  .root[data-touch]{--mint:#50f9b9;--pad:clamp(9px,3vw,18px);--edge:#303b48;background:linear-gradient(125deg,#101925,#090d14 70%);font-size:15px;overflow:hidden}
+  .root[data-touch] header,.root[data-touch] footer{background:#090f16;flex-wrap:nowrap;padding:1px var(--pad);gap:8px}
+  .root[data-touch] header strong{font-size:22px;border:none;max-width:54vw}
+  .root[data-touch] header button:not([aria-label]),.root[data-touch] header .touchSwitch,.root[data-touch] footer>:not(:nth-child(2)),.root[data-touch] .heading>button:not(.line),.root[data-touch] nav [data-filter=played][aria-pressed=false],.root[data-touch] .actions button.add{display:none}
+  .root[data-touch] header svg,.root[data-touch] .live{display:flex}
+  .root[data-touch] header button[aria-label="Kompakt-Menü"]{order:2;font-size:19px}
+  .root[data-touch] .heading{display:grid;grid-template-columns:100%;padding:8px var(--pad);gap:8px}
+  .root[data-touch] h1{font-size:clamp(21px,5vw,27px);display:flex;align-items:center;gap:10px}
+  .root h1 small.narrow{display:inline-block;background:#253041;border-radius:20px;padding:3px 9px;font-size:15px}
+  .root .picker{display:block;position:relative}
+  .root .picker .narrow{display:flex;position:absolute;left:11px;top:50%;transform:translateY(-50%);pointer-events:none;font-size:21px}
+  .root[data-touch] .heading :is(select,button.line){display:block;width:100%;max-width:none;min-height:44px;background:#172031;border:2px solid var(--mint);font-weight:bold;font-size:17px}
+  .root .picker select{padding-left:44px;text-overflow:ellipsis}
+  .root[data-touch] nav{gap:6px;padding-bottom:8px}
+  .root[data-touch] nav button{flex:1 0 auto;padding:4px 6px;min-height:40px;font-size:clamp(12px,3.2vw,16px);gap:5px;font-weight:600}
+  .root[data-touch] nav b{padding:1px 5px}
+  .root[data-touch] .list{min-height:0;scrollbar-width:thin}
+  .root[data-touch] article{grid-template-columns:clamp(58px,17vw,96px) minmax(0,1fr) auto;grid-template-rows:auto auto auto auto;gap:1px 10px;padding-block:9px}
+  .root[data-touch] .track{display:contents}
+  .root[data-touch] .track :is(img,.art){grid-area:1/1/5/2;width:100%;aspect-ratio:1}
+  .root[data-touch] .track div{grid-area:1/2/3/3}
+  .root[data-touch] .track strong{font-size:clamp(16px,3.8vw,20px)}
+  .root[data-touch] .guest,.root[data-touch] article time,.root[data-touch] .state{border:0;padding:0;min-height:0;gap:0}
+  .root[data-touch] .guest{grid-area:3/2;color:#cdd5e0;font-size:13px}
+  .root[data-touch] article time{grid-area:3/3;justify-self:end;font-size:13px;color:#cdd5e0}
+  .root[data-touch] .guest svg,.root[data-touch] article time svg{display:none}
+  .root[data-touch] .state{grid-area:1/3/3/4;justify-self:end;align-self:start;font-size:14px}
+  .root[data-touch] .state [data-status=open]{text-transform:uppercase;font-size:13px}
+  .root[data-touch] .actions{grid-area:4/2/5/4;display:flex;flex-wrap:nowrap;gap:6px;margin-top:5px}
+  .root[data-touch] .actions button{min-width:42px;min-height:42px;padding:4px 8px;margin:0;font-size:15px}
+  .root[data-touch] .actions button:first-child{flex:1}
+  .root[data-touch] .actions button.reject{background:#d83045;color:white;border:0;margin:0;flex:0 0 17%}
+  .root[data-touch] .actions button:last-child{font-size:21px;border-color:#485365}
+  .root[data-touch=on] :is(.actions button,nav button,.heading select){min-height:50px}
+  .root[data-touch] .more button.narrow{display:inline-flex}
+  .root[data-touch] aside .narrow{display:grid;gap:6px}
+  .root[data-touch] footer button{font-size:14px;min-height:38px;padding:4px 0}
+  .root[data-touch] output{width:90%;font-size:14px;bottom:52px}
+  @media(max-width:390px){
+    .root[data-touch] article{column-gap:6px}
+    .root[data-touch] .actions{grid-column:1/-1}
+    .root[data-touch] .track :is(img,.art){grid-row:1/4}
+    .root[data-touch] .state{font-size:12px}
+  }
+}
+@media(min-width:420px) and (max-width:660px){
+  .root[data-touch] article:not([data-kind=open]){grid-template-columns:64px minmax(0,1fr) auto;grid-template-rows:auto auto auto}
+  .root[data-touch] article:not([data-kind=open]) .track :is(img,.art){grid-row:1/4}
+  .root[data-touch] article:not([data-kind=open]) .state{grid-area:1/3;justify-self:end}
+  .root[data-touch] article:not([data-kind=open]) .actions{grid-area:2/3/4/4;justify-self:end}
+  .root[data-touch] article:not([data-kind=open]) time{display:none}
+}
+@media(max-width:660px){
+  .root[data-touch] header time{display:none}
+  .root[data-touch] footer button svg{color:var(--mint)}
+  .root[data-touch] .actions button.reject{color:white;border-color:transparent;background:#db3247}
+  .root[data-touch] .list article{padding-block:7px}
+}
